@@ -8,8 +8,8 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
     />
-    <link rel="stylesheet" href="style.css?v=13838f8" />
-    <script src="theme.js?v=13838f8"></script>
+    <link rel="stylesheet" href="style.css?v=750ac20" />
+    <script src="theme.js?v=750ac20"></script>
   </head>
   <body>
     <header>
@@ -70,7 +70,17 @@
 
         <details class="panel-section" data-section="walks" open>
           <summary><h2>Walks on <span id="selected-day-name"></span></h2></summary>
+          <div class="travel-mode spot-filters" role="group" aria-label="Get between classes by">
+            <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
+            <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
+          </div>
+          <div class="start-row">
+            <span id="start-text" class="status"></span>
+            <button id="start-pick" type="button" class="secondary">Pick on map</button>
+            <button id="start-clear" type="button" class="secondary" hidden>Remove</button>
+          </div>
           <p id="route-status" class="status" role="status"></p>
+          <p id="pace-note" class="status pace-note"></p>
           <ol id="leg-list" class="leg-list"></ol>
         </details>
 
@@ -111,24 +121,29 @@
           <button id="map-tab" class="view-tab" role="tab" aria-selected="true">Map</button>
           <button id="list-tab" class="view-tab phone-only" role="tab" aria-selected="false">List</button>
           <button id="week-tab" class="view-tab" role="tab" aria-selected="false">Week</button>
-          <button id="groups-tab" class="view-tab" role="tab" aria-selected="false">Groups</button>
           <button id="leaderboard-tab" class="view-tab" role="tab" aria-selected="false">Leaderboard</button>
         </div>
         <div id="spot-bar" class="spot-bar">
-          <label class="spot-toggle">
-            <input id="show-spots" type="checkbox" checked />
-            Study spots at
-          </label>
-          <input id="spot-time" type="time" step="60" aria-label="Time to check study spots" />
+          <label class="spot-toggle" for="spot-time">Study spots at</label>
+          <input id="spot-time" type="time" step="60" />
           <button id="spot-now" type="button" class="secondary">Now</button>
-          <label class="spot-toggle">
-            <input id="show-dining" type="checkbox" checked />
-            Dining halls
+          <button id="show-predicted" type="button" class="secondary predicted-toggle" aria-pressed="false" title="Color study spots by what your reports predict for this day and time">
+            📈 Predicted
+          </button>
+          <label class="spot-toggle travel-select">
+            Get around by
+            <select id="travel-mode-select">
+              <option value="walk">🚶 Walk</option>
+              <option value="bike">🚲 Bike</option>
+            </select>
           </label>
           <label class="spot-toggle">
             <input id="show-bus" type="checkbox" checked />
             Bus routes
           </label>
+          <button id="trip-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="trip-panel">
+            ⏱ Time between two points
+          </button>
           <ul id="spot-legend" class="spot-legend" aria-label="Study spot colors"></ul>
         </div>
         <div id="map" class="map" aria-label="Campus map with walking routes and study spots"></div>
@@ -153,6 +168,47 @@
           <div id="placing-banner" class="placing-banner" role="status" hidden>
             <span id="placing-text"></span>
             <button id="cancel-placing" type="button" class="secondary">Cancel</button>
+          </div>
+        </div>
+        <!-- Moved into the map's corner by app.js; shown while picking a starting point. -->
+        <div id="start-banner" class="placing-banner start-banner" role="status" hidden>
+          <span>Tap the map where you start your day.</span>
+          <button id="start-cancel" type="button" class="secondary">Cancel</button>
+        </div>
+        <!-- The trip panel opens in the map's top-right corner, from the button above the map.
+             Addresses are looked up with OpenStreetMap's address search (see trip-planner.js). -->
+        <div id="trip-control" class="add-spot-control trip-control">
+          <div id="trip-panel" class="add-spot-form trip-panel" hidden>
+            <div class="add-spot-head">
+              <strong>Time between two points</strong>
+              <span>
+                <button id="trip-details" type="button" class="secondary trip-details" aria-controls="trip-result" hidden>
+                  Less
+                </button>
+                <button id="trip-close" type="button" class="close-x" aria-label="Close">×</button>
+              </span>
+            </div>
+            <form id="trip-form" class="trip-form" novalidate>
+              <label>
+                From
+                <input id="trip-from" type="text" list="trip-places" maxlength="100" autocomplete="off" placeholder="Siebel, or 201 N Goodwin Ave" />
+              </label>
+              <label>
+                To
+                <input id="trip-to" type="text" list="trip-places" maxlength="100" autocomplete="off" placeholder="ARC, or an address" />
+              </label>
+              <div class="trip-actions">
+                <button id="trip-find" type="submit">Find times</button>
+                <div class="travel-mode spot-filters" role="group" aria-label="Get there by">
+                  <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
+                  <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
+                </div>
+              </div>
+              <p id="trip-message" class="status" role="status"></p>
+            </form>
+            <datalist id="trip-places"></datalist>
+            <p id="trip-step" class="trip-step"></p>
+            <div id="trip-result" class="trip-result" aria-live="polite"></div>
           </div>
         </div>
         <details id="block-form-details" class="week-blocks" hidden>
@@ -208,38 +264,10 @@
           </div>
         </div>
         <div id="week" class="week" hidden></div>
-        <div id="groups-view" class="groups-view" hidden>
-          <h2>Friend groups</h2>
-          <p class="status">Friends are sample data for now. Checked groups show in meetups.</p>
-          <ul id="group-list" class="group-list"></ul>
-          <details id="new-group-details" class="add-class-details">
-            <summary>Make a group</summary>
-            <form id="new-group-form" class="add-class" novalidate>
-              <label>
-                Group name
-                <input id="new-group-name" type="text" maxlength="30" placeholder="CS 124 study group" />
-              </label>
-              <fieldset class="day-picker">
-                <legend>Friends in the group</legend>
-                <div id="new-group-friends" class="day-checkboxes"></div>
-              </fieldset>
-              <p id="group-error" class="form-error" role="alert"></p>
-              <button type="submit">Make group</button>
-            </form>
-          </details>
-
-          <h2>Meetups on <span id="meetup-day-name"></span></h2>
-          <ol id="meetup-list" class="leg-list"></ol>
-        </div>
-        <div id="leaderboard-view" class="groups-view" hidden>
+        <div id="leaderboard-view" class="leaderboard-view" hidden>
           <h2>Leaderboard</h2>
           <p id="leaderboard-note" class="status"></p>
-          <label class="leaderboard-group">
-            Group
-            <select id="leaderboard-group"></select>
-          </label>
-          <div id="ranking-buttons" class="spot-filters" role="group" aria-label="Ranking"></div>
-          <p id="ranking-explanation" class="status"></p>
+          <p class="status">Fastest walker: ranked by average walking speed from class to class.</p>
           <ol id="leaderboard-list" class="leaderboard-list"></ol>
         </div>
       </section>
@@ -252,18 +280,21 @@
       </dialog>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="buildings.js?v=13838f8"></script>
-    <script src="walk-timer.js?v=13838f8"></script>
-    <script src="study-spots.js?v=13838f8"></script>
-    <script src="added-spots.js?v=13838f8"></script>
-    <script src="friends.js?v=13838f8"></script>
-    <script src="leaderboard.js?v=13838f8"></script>
-    <script src="custom-blocks.js?v=13838f8"></script>
-    <script src="dining-halls.js?v=13838f8"></script>
-    <script src="week-view.js?v=13838f8"></script>
-    <script src="share-links.js?v=13838f8"></script>
-    <script src="mtd-routes.js?v=13838f8"></script>
-    <script src="bus-routes.js?v=13838f8"></script>
-    <script src="app.js?v=13838f8"></script>
+    <script src="buildings.js?v=750ac20"></script>
+    <script src="walk-timer.js?v=750ac20"></script>
+    <script src="study-spots.js?v=750ac20"></script>
+    <script src="added-spots.js?v=750ac20"></script>
+    <script src="friends.js?v=750ac20"></script>
+    <script src="leaderboard.js?v=750ac20"></script>
+    <script src="custom-blocks.js?v=750ac20"></script>
+    <script src="dining-halls.js?v=750ac20"></script>
+    <script src="week-view.js?v=750ac20"></script>
+    <script src="spot-reports.js?v=750ac20"></script>
+    <script src="spot-details.js?v=750ac20"></script>
+    <script src="share-links.js?v=750ac20"></script>
+    <script src="mtd-routes.js?v=750ac20"></script>
+    <script src="bus-routes.js?v=750ac20"></script>
+    <script src="trip-planner.js?v=750ac20"></script>
+    <script src="app.js?v=750ac20"></script>
   </body>
 </html>

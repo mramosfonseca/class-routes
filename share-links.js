@@ -1,4 +1,6 @@
-// Share links: your added spots and edited hours and "how full" values, packed
+// Share links: your added spots, edited hours and "how full" values, and your
+// "how full is it now" reports and spot details (spot-reports.js and
+// spot-details.js, which must load first), packed
 // into a link a friend can open and import. There's no server: everything is in
 // the part of the link after "#", which browsers never send to the website.
 
@@ -24,13 +26,20 @@ function fromBase64Url(encoded) {
 }
 
 // Whether there's anything worth sharing.
-function hasSomethingToShare({ addedSpots, editedHours, editedFullness }) {
-  return addedSpots.length > 0 || Object.keys(editedHours).length > 0 || Object.keys(editedFullness).length > 0;
+function hasSomethingToShare({ addedSpots, editedHours, editedFullness, spotReports = [], spotDetails = {} }) {
+  return (
+    addedSpots.length > 0 ||
+    Object.keys(editedHours).length > 0 ||
+    Object.keys(editedFullness).length > 0 ||
+    spotReports.length > 0 ||
+    Object.keys(spotDetails).length > 0
+  );
 }
 
 // The "#share=…" part of a link for this spot data.
-function encodeShare({ addedSpots, editedHours, editedFullness }) {
-  const payload = { version: 1, addedSpots, editedHours, editedFullness };
+function encodeShare({ addedSpots, editedHours, editedFullness, spotReports = [], spotDetails = {} }) {
+  // Reports and details were added later; links without them still open the same way.
+  const payload = { version: 1, addedSpots, editedHours, editedFullness, reports: packReports(spotReports), details: spotDetails };
   return `#${SHARE_LINK_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
 }
 
@@ -52,6 +61,8 @@ function decodeShare(hash) {
     addedSpots: parseAddedSpots(JSON.stringify(payload.addedSpots ?? [])).slice(0, SHARE_MAX_SPOTS),
     editedHours: firstEntries(parseSpotHours(JSON.stringify(payload.editedHours ?? {}))),
     editedFullness: firstEntries(parseSpotFullness(JSON.stringify(payload.editedFullness ?? {}))),
+    spotReports: unpackReports(payload.reports),
+    spotDetails: firstEntries(parseSpotDetails(JSON.stringify(payload.details ?? {}))),
   };
   return hasSomethingToShare(shared) ? shared : null;
 }
@@ -79,22 +90,43 @@ function newSharedSpots(mySpots, sharedSpots, measure) {
 }
 
 // Adds shared spot data to yours: only spots that aren't already on your map
-// are added (yours are left as they are), and shared hours and "how full"
-// values replace yours for those spots. measure(a, b) gives the meters between
-// two places. Returns the result and what changed.
+// are added (yours are left as they are), shared hours and "how full" values
+// replace yours for those spots, and shared reports are added to yours (each
+// only once). measure(a, b) gives the meters between two places. Returns the
+// result and what changed.
 function mergeShared(mine, shared, measure) {
   const newSpots = newSharedSpots(mine.addedSpots, shared.addedSpots, measure);
-  const editedSpots = new Set([...Object.keys(shared.editedHours), ...Object.keys(shared.editedFullness)]);
+  const sharedDetails = shared.spotDetails ?? {};
+  const editedSpots = new Set([
+    ...Object.keys(shared.editedHours),
+    ...Object.keys(shared.editedFullness),
+    ...Object.keys(sharedDetails),
+  ]);
+  // A spot you both added has a different id on each map, so its reports are
+  // moved over to your copy of it.
+  const yourIdFor = new Map();
+  for (const spot of shared.addedSpots) {
+    const yours = mine.addedSpots.find((other) => isAlreadyOnMap(spot, [other], measure));
+    if (yours) yourIdFor.set(spot.id, yours.id);
+  }
+  const yourId = (spotId) => yourIdFor.get(spotId) ?? spotId;
+  const reports = mergeReports(mine.spotReports ?? [], shared.spotReports ?? [], yourId);
+  // Shared details replace yours for those spots, like hours do.
+  const details = { ...(mine.spotDetails ?? {}) };
+  for (const [spotId, spotDetails] of Object.entries(sharedDetails)) details[yourId(spotId)] = spotDetails;
   return {
     merged: {
       addedSpots: [...mine.addedSpots, ...newSpots],
       editedHours: { ...mine.editedHours, ...shared.editedHours },
       editedFullness: { ...mine.editedFullness, ...shared.editedFullness },
+      spotReports: reports.reports,
+      spotDetails: details,
     },
     summary: {
       added: newSpots.length,
       alreadyOnMap: shared.addedSpots.length - newSpots.length,
       edited: editedSpots.size,
+      reports: reports.added,
     },
   };
 }
@@ -185,6 +217,11 @@ function describeSchedule({ classes, blocks }) {
   return parts.join(" and ");
 }
 
+// ["a", "b", "c"] → "a, b and c".
+function namesInList(parts) {
+  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
 // "2 study spots and edits for 3 spots". With newSpotCount, it also says how many
 // of the spots are new to you: "3 study spots (1 new to you) and …".
 function describeShare(shared, newSpotCount = null) {
@@ -194,7 +231,13 @@ function describeShare(shared, newSpotCount = null) {
     const fresh = newSpotCount === null || newSpotCount === spots ? "" : ` (${newSpotCount === 0 ? "all already on your map" : `${newSpotCount} new to you`})`;
     parts.push(`${spots} study spot${spots === 1 ? "" : "s"}${fresh}`);
   }
-  const edited = new Set([...Object.keys(shared.editedHours), ...Object.keys(shared.editedFullness)]).size;
+  const edited = new Set([
+    ...Object.keys(shared.editedHours),
+    ...Object.keys(shared.editedFullness),
+    ...Object.keys(shared.spotDetails ?? {}),
+  ]).size;
   if (edited > 0) parts.push(`edits for ${edited} spot${edited === 1 ? "" : "s"}`);
-  return parts.join(" and ");
+  const reports = shared.spotReports?.length ?? 0;
+  if (reports > 0) parts.push(`${reports} "how full" report${reports === 1 ? "" : "s"}`);
+  return namesInList(parts);
 }

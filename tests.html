@@ -13,18 +13,21 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=13838f8"></script>
-    <script src="study-spots.js?v=13838f8"></script>
-    <script src="added-spots.js?v=13838f8"></script>
-    <script src="buildings.js?v=13838f8"></script>
-    <script src="friends.js?v=13838f8"></script>
-    <script src="leaderboard.js?v=13838f8"></script>
-    <script src="custom-blocks.js?v=13838f8"></script>
-    <script src="dining-halls.js?v=13838f8"></script>
-    <script src="week-view.js?v=13838f8"></script>
-    <script src="share-links.js?v=13838f8"></script>
-    <script src="mtd-routes.js?v=13838f8"></script>
-    <script src="bus-routes.js?v=13838f8"></script>
+    <script src="walk-timer.js?v=750ac20"></script>
+    <script src="study-spots.js?v=750ac20"></script>
+    <script src="added-spots.js?v=750ac20"></script>
+    <script src="buildings.js?v=750ac20"></script>
+    <script src="friends.js?v=750ac20"></script>
+    <script src="leaderboard.js?v=750ac20"></script>
+    <script src="custom-blocks.js?v=750ac20"></script>
+    <script src="dining-halls.js?v=750ac20"></script>
+    <script src="week-view.js?v=750ac20"></script>
+    <script src="spot-reports.js?v=750ac20"></script>
+    <script src="spot-details.js?v=750ac20"></script>
+    <script src="share-links.js?v=750ac20"></script>
+    <script src="mtd-routes.js?v=750ac20"></script>
+    <script src="bus-routes.js?v=750ac20"></script>
+    <script src="trip-planner.js?v=750ac20"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -102,6 +105,9 @@
         assertEqual(walkSpeedMph([{ meters: 1500, seconds: minutes(3) }]), null);
       });
 
+      // Days use JavaScript's numbering (0 = Sunday).
+      const MONDAY = 1;
+
       test("a walk only counts for on time on the class's day, near its start", () => {
         const mwf = [1, 3, 5];
         const eleven = 11 * 60;
@@ -114,7 +120,7 @@
         assertEqual(walkOnTimeResult(eleven + ON_TIME_WINDOW_AFTER_MINUTES + 1, MONDAY, mwf, eleven), null);
       });
 
-      test("saved walks give your leaderboard numbers, only counting walks on the way to class", () => {
+      test("saved walks are checked when loaded, dropping broken ones", () => {
         const walks = [
           { from: "CS 124", to: "MATH 241", seconds: 360, onTime: true },
           { from: "CS 124", to: "MATH 241", seconds: 600, onTime: false },
@@ -125,7 +131,6 @@
         ];
         const loaded = parseWalks(JSON.stringify(walks));
         assertEqual(loaded.length, 3);
-        assertEqual(JSON.stringify(walkStats(loaded)), '{"walks":2,"onTimeWalks":1}');
         assertEqual(parseWalks("not json").length, 0);
       });
 
@@ -168,60 +173,6 @@
         assertEqual(formatSpotHour(12), "12 PM");
       });
 
-      const MONDAY = 1;
-      const lecture = (time, lengthMinutes, buildingId = "siebel") => ({
-        course: "TEST", buildingId, days: [MONDAY], time, lengthMinutes,
-      });
-      const describeWindows = (windows) =>
-        windows.map((window) => `${window.start / 60}-${window.end / 60}`).join(", ");
-
-      test("meetups are the times when nobody in the group has class", () => {
-        const you = [lecture("10:00", 60)];
-        const friend = [lecture("13:00", 120)];
-        assertEqual(describeWindows(sharedFreeWindows([you, friend], MONDAY)), "0-10, 11-13, 15-24");
-      });
-
-      test("free gaps shorter than 30 minutes are not meetups", () => {
-        const you = [lecture("00:00", 590)];
-        const friend = [lecture("10:00", 840)];
-        assertEqual(sharedFreeWindows([you, friend], MONDAY).length, 0);
-      });
-
-      test("with no classes that day, the whole 24 hours is free", () => {
-        assertEqual(describeWindows(sharedFreeWindows([[], []], WEDNESDAY)), "0-24");
-      });
-
-      test("someone is at their last class's building, or their first one before class", () => {
-        const schedule = [lecture("10:00", 50, "altgeld"), lecture("14:00", 50, "ece")];
-        assertEqual(whereIs(schedule, MONDAY, 9 * 60).id, "altgeld");
-        assertEqual(whereIs(schedule, MONDAY, 12 * 60).id, "altgeld");
-        assertEqual(whereIs(schedule, MONDAY, 16 * 60).id, "ece");
-        assertEqual(whereIs(schedule, WEDNESDAY, 12 * 60), null);
-      });
-
-      test("the suggested meetup spot is never closed or packed", () => {
-        const schedules = [[lecture("09:00", 50)], [lecture("09:00", 50, "library")]];
-        for (let minute = MEETUP_DAY_START; minute < MEETUP_DAY_END; minute += 30) {
-          const match = meetupSpot(schedules, MONDAY, minute, minute + 30);
-          if (match) assertEqual(["open", "filling"].includes(match.status.level), true);
-        }
-      });
-
-      test("in the middle of the night, no meetup spot is suggested because all are closed", () => {
-        assertEqual(meetupSpot([[lecture("09:00", 50)]], MONDAY, 3 * 60, 5 * 60), null);
-      });
-
-      test("a free window starting at midnight suggests a spot at a time it is open", () => {
-        const match = meetupSpot([[lecture("12:00", 50)]], MONDAY, 2 * 60, 12 * 60);
-        assertEqual(match !== null, true);
-        assertEqual(match.minute >= 2 * 60 && match.minute < 12 * 60, true);
-        assertEqual(isSpotOpen(match.spot, spotHour(Math.floor(match.minute / 60), match.minute % 60)), true);
-      });
-
-      test("on a day with no classes, a meetup spot is still suggested", () => {
-        assertEqual(meetupSpot([[], []], SATURDAY, 0, 24 * 60) !== null, true);
-      });
-
       test("calendar items share a lane unless they overlap", () => {
         assertEqual(assignLanes([{ start: 540, end: 600 }, { start: 600, end: 660 }]).laneCount, 1);
         const overlapping = assignLanes([{ start: 540, end: 620 }, { start: 600, end: 660 }]);
@@ -229,24 +180,18 @@
         assertEqual(overlapping.lanes.join(","), "0,1");
       });
 
-      const walker = (name, mph, walks, onTimeWalks) => ({ name, stats: { mph, walks, onTimeWalks } });
+      const walker = (name, mph, walks) => ({ name, stats: { mph, walks } });
       const order = (ranked) => ranked.map((person) => `${person.place}.${person.name}`).join(" ");
 
       test("the fastest walker ranks first", () => {
-        const people = [walker("A", 2.9, 10, 9), walker("B", 3.8, 10, 5), walker("C", 3.1, 10, 10)];
-        assertEqual(order(rankPeople(people, "fastest")), "1.B 2.C 3.A");
-        assertEqual(RANKINGS.fastest.describe({ mph: 3.24 }), "3.2 mph");
-      });
-
-      test("on time ranks by the share of walks that were on time, not the count", () => {
-        const people = [walker("A", 3, 20, 15), walker("B", 3, 4, 4), walker("C", 3, 10, 9)];
-        assertEqual(order(rankPeople(people, "onTime")), "1.B 2.C 3.A");
-        assertEqual(RANKINGS.onTime.describe({ walks: 20, onTimeWalks: 18 }), "90% · 18 of 20 walks");
+        const people = [walker("A", 2.9, 10), walker("B", 3.8, 10), walker("C", 3.1, 10)];
+        assertEqual(order(rankWalkers(people)), "1.B 2.C 3.A");
+        assertEqual(describeSpeed({ mph: 3.24 }), "3.2 mph");
       });
 
       test("tied people share a place, the one with more walks is listed first, and the next place skips", () => {
-        const people = [walker("A", 3, 5, 5), walker("B", 3, 12, 12), walker("C", 3, 10, 8)];
-        assertEqual(order(rankPeople(people, "onTime")), "1.B 1.A 3.C");
+        const people = [walker("A", 3, 5), walker("B", 3, 12), walker("C", 2.5, 10)];
+        assertEqual(order(rankWalkers(people)), "1.B 1.A 3.C");
       });
 
       test("every sample friend and you have walking stats", () => {
@@ -514,7 +459,7 @@
         };
         const newSpot = { ...sharedSpot, id: "added-new", name: "New spot" };
         const { merged, summary } = mergeShared(mine, { ...sampleShare, addedSpots: [sharedSpot, newSpot] }, metersBetween);
-        assertEqual(JSON.stringify(summary), '{"added":1,"alreadyOnMap":1,"edited":2}');
+        assertEqual(JSON.stringify(summary), '{"added":1,"alreadyOnMap":1,"edited":2,"reports":0}');
         // Your copy of the spot you already had keeps your 90%, not the link's 40%.
         assertEqual(merged.addedSpots.map((spot) => `${spot.id}:${spot.percentFull}`).join(","), "added-1:90,added-mine:40,added-new:40");
         assertEqual(merged.editedHours.grainger.open, 9); // the shared hours replace yours for that spot
@@ -535,6 +480,123 @@
         assertEqual(describeShare(shared, 1), "3 study spots (1 new to you)");
         assertEqual(describeShare(shared, 0), "3 study spots (all already on your map)");
         assertEqual(describeShare(shared, 3), "3 study spots");
+      });
+
+      // "How full is it now" reports. Wednesday 2:00 PM is minute 840; spot hour 14.
+      const report = (id, percent, minute, day = 3, spotId = "grainger") => ({ id, spotId, percent, day, minute });
+
+      test("with no reports near the time, the prediction is the usual estimate", () => {
+        assertEqual(JSON.stringify(predictPercent([], "grainger", 3, 14, 40)), '{"percent":40,"reportCount":0}');
+        const others = [
+          report("a", 90, 840, 3, "union"), // another spot
+          report("b", 90, 840, 6), // a Saturday, not a weekday
+          report("c", 90, 840 + 120), // two hours later
+        ];
+        assertEqual(predictPercent(others, "grainger", 3, 14, 40).reportCount, 0);
+        assertEqual(describePrediction(0, 3), "No reports near this time yet, so this is the usual estimate.");
+      });
+
+      test("reports near the time pull the prediction toward them, more with each report", () => {
+        const one = predictPercent([report("a", 90, 840)], "grainger", 3, 14, 40);
+        const three = predictPercent([report("a", 90, 840), report("b", 90, 845, 1), report("c", 90, 835, 5)], "grainger", 3, 14, 40);
+        assertEqual(one.percent, 73); // (90 + 0.5 × 40) / 1.5
+        assertEqual(three.reportCount, 3); // Monday and Friday count for a Wednesday
+        assertEqual(three.percent >= 82, true); // three 90% reports make it Packed
+        assertEqual(crowdLevelFor(three.percent / 100), "packed");
+        assertEqual(describePrediction(3, 3), "Predicted from 3 reports at about this time on weekdays.");
+      });
+
+      test("closer reports count more, and times wrap around midnight", () => {
+        const near = predictPercent([report("a", 100, 840), report("b", 0, 840 + 90)], "grainger", 3, 14, 50);
+        assertEqual(near.percent > 50, true); // the same-minute 100% outweighs the 0% at the edge
+        // 11:50 PM and 12:10 AM are 20 minutes apart; spot hour 24.1 is 12:06 AM.
+        assertEqual(predictPercent([report("a", 80, 23 * 60 + 50)], "grainger", 3, 24.1, 20).reportCount, 1);
+      });
+
+      test("reports are checked when loaded, and the newest are kept", () => {
+        const good = report("a", 50, 600);
+        const json = JSON.stringify([good, { ...good, percent: 120 }, { ...good, day: 9 }, { ...good, id: "" }, "junk"]);
+        assertEqual(parseSpotReports(json).length, 1);
+        assertEqual(parseSpotReports("not json").length, 0);
+        const many = Array.from({ length: 5 }, (_, index) => report(`r${index}`, 50, 600));
+        assertEqual(parseSpotReports(JSON.stringify(many), 2).map((kept) => kept.id).join(","), "r3,r4");
+        const made = makeReport("union", 65, new Date(2026, 10, 30, 14, 5)); // Monday Nov 30, 2:05 PM
+        assertEqual(`${made.spotId}:${made.percent}:${made.day}:${made.minute}:${made.byYou}`, "union:65:1:845:true");
+        assertEqual(isValidReport(made), true);
+      });
+
+      test("undo removes only your newest report for that spot, never an imported one", () => {
+        const yours = (id, percent, spotId = "grainger") => ({ ...report(id, percent, 840, 3, spotId), byYou: true });
+        const reports = [yours("old", 40), yours("other-spot", 70, "union"), yours("new", 90), report("imported", 10)];
+        assertEqual(lastReportByYou(reports, "grainger").id, "new"); // the imported one is newer but not yours
+        assertEqual(withoutReport(reports, "new").map((kept) => kept.id).join(","), "old,other-spot,imported");
+        assertEqual(lastReportByYou(withoutReport(reports, "new"), "grainger").id, "old"); // undo again takes the next one
+        assertEqual(lastReportByYou([report("imported", 10)], "grainger"), null);
+        // Your reports stay yours after a reload; ones from a share link don't become yours.
+        assertEqual(parseSpotReports(JSON.stringify(reports))[0].byYou, true);
+        assertEqual(decodeShare(encodeShare({ addedSpots: [], editedHours: {}, editedFullness: {}, spotReports: reports })).spotReports[0].byYou, undefined);
+        assertEqual(isValidReport({ ...yours("x", 50), byYou: "yes" }), false);
+      });
+
+      test("spot details: blank means not known, and bad numbers are caught", () => {
+        assertEqual(JSON.stringify(detailsFromInputs({ bathrooms: "2", seats: " 120 ", outlets: "" }).details), '{"bathrooms":2,"seats":120}');
+        assertEqual(JSON.stringify(detailsFromInputs({ bathrooms: "", seats: "", outlets: "" }).details), "{}");
+        assertEqual(detailsFromInputs({ bathrooms: "1.5" }).error, "Bathrooms must be a whole number from 0 to 50, or left blank.");
+        assertEqual(detailsFromInputs({ seats: "0" }).error, "Seats must be a whole number from 1 to 5000, or left blank.");
+        assertEqual(detailsFromInputs({ outlets: "-3" }).error.startsWith("Outlets"), true);
+        const saved = JSON.stringify({ grainger: { bathrooms: 4, seats: "lots", outlets: 60 }, union: { seats: -1 }, junk: 5 });
+        assertEqual(JSON.stringify(parseSpotDetails(saved)), '{"grainger":{"bathrooms":4,"outlets":60}}');
+        assertEqual(JSON.stringify(parseSpotDetails("not json")), "{}");
+      });
+
+      test("the Details list says what's known, and what isn't yet", () => {
+        const text = (rows) => rows.map(([label, value]) => `${label}: ${value}`).join(" | ");
+        assertEqual(text(describeSpotDetails({}, { seats: 900, hasOutlets: true })), "Bathrooms: Not known yet | Seats: 900 | Outlets: Yes (how many isn't known yet)");
+        assertEqual(text(describeSpotDetails({ bathrooms: 2, outlets: 0 }, { seats: 900, hasOutlets: true })), "Bathrooms: 2 | Seats: 900 | Outlets: 0");
+        assertEqual(text(describeSpotDetails({}, {})), "Bathrooms: Not known yet | Seats: Not known yet | Outlets: Not known yet");
+        assertEqual(text(describeSpotDetails({}, { seats: 40, hasOutlets: false })).endsWith("Outlets: None listed"), true);
+      });
+
+      test("details change a spot's seats and the Outlets filter, and Reset brings back the usual ones", () => {
+        const grainger = STUDY_SPOTS.find((spot) => spot.id === "grainger");
+        applySpotDetails({});
+        const usualSeats = grainger.seats;
+        const usualOutlets = grainger.outlets;
+        applySpotDetails({ grainger: { seats: 100, outlets: 0, bathrooms: 3 } });
+        assertEqual(grainger.seats, 100);
+        assertEqual(grainger.outlets, false); // 0 outlets: hidden by the Outlets filter
+        assertEqual(grainger.bathrooms, 3);
+        applySpotDetails({});
+        assertEqual(grainger.seats, usualSeats);
+        assertEqual(grainger.outlets, usualOutlets);
+      });
+
+      test("share links carry details, which replace yours for those spots", () => {
+        const back = decodeShare(encodeShare({ addedSpots: [], editedHours: {}, editedFullness: {}, spotDetails: { grainger: { bathrooms: 4 } } }));
+        assertEqual(JSON.stringify(back.spotDetails), '{"grainger":{"bathrooms":4}}');
+        assertEqual(describeShare(back), "edits for 1 spot");
+        const mine = { addedSpots: [], editedHours: {}, editedFullness: {}, spotDetails: { grainger: { seats: 50 }, union: { outlets: 8 } } };
+        const { merged, summary } = mergeShared(mine, back, metersBetween);
+        assertEqual(JSON.stringify(merged.spotDetails), '{"grainger":{"bathrooms":4},"union":{"outlets":8}}');
+        assertEqual(summary.edited, 1);
+      });
+
+      test("share links carry reports, and importing adds each report only once", () => {
+        const reports = [report("a", 90, 840), report("b", 60, 900, 3, "added-1")];
+        const back = decodeShare(encodeShare({ addedSpots: [], editedHours: {}, editedFullness: {}, spotReports: reports }));
+        assertEqual(JSON.stringify(back.spotReports), JSON.stringify(reports));
+        assertEqual(describeShare(back), '2 "how full" reports');
+        // You already have report "a" and your own copy of the spot added-1 (as added-mine).
+        const mine = {
+          addedSpots: [{ ...sharedSpot, id: "added-mine" }],
+          editedHours: {},
+          editedFullness: {},
+          spotReports: [report("a", 90, 840)],
+        };
+        const { merged, summary } = mergeShared(mine, { ...back, addedSpots: [sharedSpot] }, metersBetween);
+        assertEqual(summary.reports, 1);
+        assertEqual(merged.spotReports.map((kept) => `${kept.id}:${kept.spotId}`).join(","), "a:grainger,b:added-mine");
+        assertEqual(describeShare({ ...sampleShare, spotReports: reports }), '1 study spot, edits for 2 spots and 2 "how full" reports');
       });
 
       const knownBuilding = (id) => BUILDINGS.some((building) => building.id === id);
@@ -651,6 +713,90 @@
         assertEqual(nextDepartures(tinyTimetable, "QUAD", "2026-12-20", 8 * 60), null); // after the timetable ends
         assertEqual(previousDate("2026-12-01"), "2026-11-30");
         assertEqual(daysBetween("20261130", "2026-12-06"), 6);
+      });
+
+      test("typing a place the app knows finds it without an address search", () => {
+        assertEqual(findKnownPlace("Siebel", BUILDINGS).name, "Siebel Center for CS");
+        assertEqual(findKnownPlace("  altgeld HALL! ", BUILDINGS).name, "Altgeld Hall");
+        assertEqual(findKnownPlace("main lib", BUILDINGS).name, "Main Library"); // start of the name
+        assertEqual(findKnownPlace("auditorium", BUILDINGS).name, "Foellinger Auditorium"); // inside the name
+        assertEqual(findKnownPlace("Grainger Library", BUILDINGS).name, "Grainger Library"); // exact beats partial
+        assertEqual(findKnownPlace("201 N Goodwin Ave", BUILDINGS), null); // an address: search for it
+        assertEqual(findKnownPlace("ab", BUILDINGS), null); // too short to guess
+      });
+
+      test("addresses: empty or too-long input is caught, results are read and shortened", () => {
+        assertEqual(tripQueryError("   ", "from"), "Type where you're starting.");
+        assertEqual(tripQueryError("", "to"), "Type where you're going.");
+        assertEqual(tripQueryError("x".repeat(101), "to").startsWith("That's too long"), true);
+        assertEqual(tripQueryError("Siebel", "from"), "");
+        const url = new URL(addressSearchUrl(" 201 N Goodwin Ave "));
+        assertEqual(url.protocol, "https:");
+        assertEqual(url.searchParams.get("q"), "201 N Goodwin Ave");
+        assertEqual(url.searchParams.get("bounded"), "1");
+        const found = parseAddressResults([
+          { lat: "40.1138", lon: "-88.2249", display_name: "201, North Goodwin Avenue, Urbana, Champaign County, Illinois, 61801, United States" },
+        ]);
+        assertEqual(found.lat, 40.1138);
+        assertEqual(found.name, "201 North Goodwin Avenue, Urbana");
+        assertEqual(parseAddressResults([]), null); // a typo: nothing found
+        assertEqual(parseAddressResults({ error: "bad" }), null);
+        assertEqual(shortAddress("Illini Union, 1401, West Green Street, Urbana"), "Illini Union, 1401 West Green Street");
+      });
+
+      test("walking times use your pace once you've timed three real walks", () => {
+        // 800 m in 400 s is 2 m/s (about 4.5 mph).
+        const quickWalk = { seconds: 400, meters: 800, routeMeters: 800 };
+        const standard = walkingPace([]);
+        assertEqual(standard.isYours, false);
+        assertEqual(standard.metersPerSecond, STANDARD_WALKING_METERS_PER_SECOND);
+        assertEqual(describePace(standard), "Using a standard 3.0 mph pace. Time 3 more walks with Start walk to use your own.");
+        assertEqual(walkingPace([quickWalk, quickWalk]).isYours, false);
+        assertEqual(describePace(walkingPace([quickWalk, quickWalk])).includes("Time 1 more walk "), true);
+        const yours = walkingPace([quickWalk, quickWalk, quickWalk]);
+        assertEqual(yours.isYours, true);
+        assertEqual(yours.metersPerSecond.toFixed(2), "2.00");
+        assertEqual(describePace(yours), "Using your pace: 4.5 mph from 3 timed walks.");
+      });
+
+      test("walks that aren't real walks don't count toward your pace", () => {
+        const quickWalk = { seconds: 400, meters: 800, routeMeters: 800 };
+        const bikeRide = { seconds: 120, meters: 900, routeMeters: 900 }; // over 6 mph
+        const tooShort = { seconds: 40, meters: 60, routeMeters: 60 };
+        const pace = walkingPace([quickWalk, quickWalk, bikeRide, tooShort]);
+        assertEqual(pace.isYours, false);
+        assertEqual(pace.walks, 2);
+      });
+
+      test("bike times are the ride plus time to lock up", () => {
+        assertEqual(bikeMinutes(636), 11 + BIKE_PARKING_MINUTES); // 10.6 min ride
+        assertEqual(bikeMinutes(10), 1 + BIKE_PARKING_MINUTES); // never under a minute of riding
+        assertEqual(bikeTotalText(636, 28), "13 min by bike, including 2 min to lock up · walking takes 28 min");
+      });
+
+      test("a day's walks start and end at your starting point when you have one", () => {
+        const start = { isStartingPoint: true, lat: 40.11, lng: -88.23 };
+        const cs124 = { course: "CS 124" };
+        const math = { course: "MATH 241" };
+        assertEqual(dayStops([cs124, math], start).map((stop) => stop.course ?? "start").join(" → "), "start → CS 124 → MATH 241 → start");
+        assertEqual(dayStops([cs124, math], null).length, 2); // no starting point: just the classes
+        assertEqual(dayStops([cs124], start).length, 3); // one class still gets a walk there and back
+        assertEqual(dayStops([], start).length, 0); // no classes: no walks
+      });
+
+      test("the saved starting point is read back, or ignored if broken", () => {
+        assertEqual(JSON.stringify(parseStartingPoint('{"lat":40.1,"lng":-88.2}')), '{"lat":40.1,"lng":-88.2}');
+        assertEqual(parseStartingPoint(null), null);
+        assertEqual(parseStartingPoint("not json"), null);
+        assertEqual(parseStartingPoint('{"lat":"40.1","lng":-88.2}'), null);
+        assertEqual(parseStartingPoint('{"lat":140,"lng":-88.2}'), null);
+      });
+
+      test("the saved travel mode is walk or bike, and anything else (like the old bus) means walk", () => {
+        assertEqual(parseTravelMode(null), "walk");
+        assertEqual(parseTravelMode('"bike"'), "bike");
+        assertEqual(parseTravelMode('"bus"'), "walk");
+        assertEqual(parseTravelMode("not json"), "walk");
       });
 
       const results = document.getElementById("results");

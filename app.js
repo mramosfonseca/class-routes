@@ -1,13 +1,15 @@
 const STORAGE_KEY = "class-routes.classes";
-const GROUPS_STORAGE_KEY = "class-routes.groups";
 const ADDED_SPOTS_STORAGE_KEY = "class-routes.added-spots";
 const SPOT_HOURS_STORAGE_KEY = "class-routes.spot-hours";
 const SPOT_FULLNESS_STORAGE_KEY = "class-routes.spot-fullness";
+const SPOT_DETAILS_STORAGE_KEY = "class-routes.spot-details";
 const FOLDED_SECTIONS_STORAGE_KEY = "class-routes.folded-sections";
 const WALKS_STORAGE_KEY = "class-routes.walks";
 const BUS_PICKS_STORAGE_KEY = "class-routes.bus-routes";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
-const WALKING_SPEED_METERS_PER_SECOND = 1.35;
+const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
+const STARTING_POINT_STORAGE_KEY = "class-routes.starting-point";
+const SPOT_REPORTS_STORAGE_KEY = "class-routes.spot-reports";
 const MINUTES_FROM_ENTRANCE_TO_ROOM = 2;
 const HOUR_HEIGHT_PX = 48;
 const FIRST_VISIBLE_HOUR = 8;
@@ -41,6 +43,8 @@ const busLayer = L.layerGroup().addTo(map);
 const busStopLayer = L.layerGroup().addTo(map);
 const busStopRenderer = L.canvas({ padding: 0.5 });
 const routeLayer = L.layerGroup().addTo(map);
+// The "Time between two points" trip, kept apart so redrawing class walks doesn't erase it.
+const tripLayer = L.layerGroup().addTo(map);
 const spotLayer = L.layerGroup().addTo(map);
 const diningLayer = L.layerGroup().addTo(map);
 // Every clickable place on the map by id (study spots, added spots and dining
@@ -48,14 +52,20 @@ const diningLayer = L.layerGroup().addTo(map);
 const spotMarkers = new Map();
 
 let classes = loadClasses();
-let groups = loadGroups();
 let addedSpots = loadAddedSpots();
 // Opening hours the user changed, by spot id. Built-in spots take them on right away.
 let editedHours = loadSaved(SPOT_HOURS_STORAGE_KEY, parseSpotHours);
 applySpotHours(editedHours);
 // How full the user set each built-in spot, by spot id. Spots without one use the sample model.
 let editedFullness = loadSaved(SPOT_FULLNESS_STORAGE_KEY, parseSpotFullness);
+// Bathrooms, seats and outlets the user filled in, by spot id (spot-details.js).
+let editedDetails = loadSaved(SPOT_DETAILS_STORAGE_KEY, parseSpotDetails);
+applySpotDetails(editedDetails);
 applySpotFullness(editedFullness);
+// "How full is it now" reports (spot-reports.js), oldest first, and whether the
+// map shows what they predict instead of the usual estimate.
+let spotReports = loadSaved(SPOT_REPORTS_STORAGE_KEY, parseSpotReports);
+let showPredicted = false;
 // Custom blocks on the Week calendar, and the one being edited in the form (if any).
 let blocks = loadSaved(BLOCKS_STORAGE_KEY, parseBlocks);
 // Walks you timed with Start walk, oldest first.
@@ -64,14 +74,18 @@ let walks = loadSaved(WALKS_STORAGE_KEY, parseWalks);
 let busPicks = loadSaved(BUS_PICKS_STORAGE_KEY, (json) => parseBusRoutePicks(json, MTD_ROUTES));
 const BUS_ROUTES_BY_STOP = routesByStop(MTD_ROUTES);
 const BUS_ATTRIBUTION = "Bus data provided by CUMTD";
+// How the Walks section gets you between classes ("walk" or "bike"), and the
+// extra minutes added to bus trips for traffic and full buses.
+let travelMode = loadSaved(TRAVEL_MODE_STORAGE_KEY, parseTravelMode);
 let editingBlockId = null;
 // The name and color of a spot waiting for a map click to place it.
 let pendingSpot = null;
+// Where you start and end your day ({ lat, lng }), picked on the map, and
+// whether the next map tap sets it.
+let startingPoint = loadSaved(STARTING_POINT_STORAGE_KEY, parseStartingPoint);
+let pickingStartingPoint = false;
 let selectedDay = new Date().getDay();
 let spotFilters = { openOnly: true, quiet: false, outlets: false };
-const ALL_FRIENDS_OPTION = "all";
-let leaderboardRanking = "fastest";
-let leaderboardGroupId = ALL_FRIENDS_OPTION;
 
 // Older saves only had a building and a start time, so fill in the newer fields.
 function upgradeClass(entry) {
@@ -102,34 +116,6 @@ function saveClasses() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(classes));
   } catch {
     // Storage unavailable: the schedule still works for this visit.
-  }
-}
-
-function loadGroups() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(GROUPS_STORAGE_KEY));
-    if (Array.isArray(saved)) {
-      return saved
-        .filter((group) => typeof group.name === "string" && Array.isArray(group.memberIds))
-        .map((group) => ({
-          id: String(group.id),
-          name: group.name,
-          memberIds: group.memberIds.filter((id) => findFriend(id)),
-          shown: group.shown === true,
-        }))
-        .filter((group) => group.memberIds.length > 0);
-    }
-  } catch {
-    // Storage unavailable or corrupted: fall back to the sample groups.
-  }
-  return SAMPLE_GROUPS.map((group) => ({ ...group, memberIds: [...group.memberIds] }));
-}
-
-function saveGroups() {
-  try {
-    localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(groups));
-  } catch {
-    // Storage unavailable: groups still work for this visit.
   }
 }
 
@@ -178,11 +164,6 @@ function saveAddedSpots() {
   }
 }
 
-function namesList(names) {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 function findBuilding(id) {
   return BUILDINGS.find((building) => building.id === id);
 }
@@ -211,16 +192,18 @@ function formatTime(time) {
 }
 
 function classLabel(entry) {
+  if (entry.isStartingPoint) return "your starting point";
   return entry.course || findBuilding(entry.buildingId).name;
 }
 
 function classPlace(entry) {
+  if (entry.isStartingPoint) return "Starting point";
   const building = findBuilding(entry.buildingId).name;
   return entry.room ? `${building} ${entry.room}` : building;
 }
 
 function colorFor(entry) {
-  const key = entry.course || entry.buildingId;
+  const key = entry.isStartingPoint ? "starting point" : entry.course || entry.buildingId;
   let hash = 0;
   for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
   return COLORS[hash % COLORS.length];
@@ -232,10 +215,33 @@ function classesOn(day) {
     .sort((a, b) => a.time.localeCompare(b.time));
 }
 
-// Asks OpenStreetMap's walking router for a route; falls back to a straight-line estimate.
-async function fetchWalkingRoute(from, to) {
+// Walking routes already found, by building pair, so switching between Walk and
+// Bus or moving the buffer slider doesn't ask the routing service again.
+const routeCache = new Map();
+function cachedRoute(from, to, profile = "foot") {
+  const key = `${profile}:${from.id}>${to.id}`;
+  if (!routeCache.has(key)) {
+    const route = fetchRoute(from, to, profile);
+    routeCache.set(key, route);
+    // Straight-line guesses (the service was unreachable) are tried again next time.
+    route.then((leg) => leg.isEstimate && routeCache.delete(key));
+  }
+  return routeCache.get(key);
+}
+
+// Minutes to walk a distance at your pace (see walkingPace in walk-timer.js):
+// yours once you've timed enough walks, otherwise the standard 3 mph.
+function walkMinutesFor(meters) {
+  return Math.max(1, Math.round(meters / walkingPace(walks).metersPerSecond / 60));
+}
+
+// Asks OpenStreetMap's router for a walking ("foot") or biking ("bike") route:
+// its path, length in meters, and (for biking) how many seconds the ride takes.
+// Walking time comes from your pace instead (walkMinutesFor). Falls back to a
+// straight-line estimate.
+async function fetchRoute(from, to, profile = "foot") {
   const url =
-    "https://routing.openstreetmap.de/routed-foot/route/v1/foot/" +
+    `https://routing.openstreetmap.de/routed-${profile}/route/v1/${profile}/` +
     `${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
   try {
     const response = await fetch(url);
@@ -245,7 +251,7 @@ async function fetchWalkingRoute(from, to) {
     return {
       path: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
       meters: route.distance,
-      seconds: route.distance / WALKING_SPEED_METERS_PER_SECOND,
+      seconds: route.duration,
       isEstimate: false,
     };
   } catch {
@@ -257,7 +263,7 @@ async function fetchWalkingRoute(from, to) {
         [to.lat, to.lng],
       ],
       meters,
-      seconds: meters / WALKING_SPEED_METERS_PER_SECOND,
+      seconds: meters / BIKE_FALLBACK_METERS_PER_SECOND,
       isEstimate: true,
     };
   }
@@ -316,9 +322,19 @@ function renderDayTabs() {
 
 // Saves a finished walk on this device; the Leaderboard uses saved walks for your row.
 function saveWalk(walk) {
+  const paceBefore = walkingPace(walks).mph;
   walks = [...walks, walk];
   saveToStorage(WALKS_STORAGE_KEY, walks);
   renderLeaderboard();
+  // Redrawing the walks now would erase the timer's "Took 7 min…" message, so
+  // the new times show the next time they're drawn.
+  showPaceNote(walkingPace(walks).mph !== paceBefore);
+}
+
+// Says which pace the walking times use, above the walks.
+function showPaceNote(paceJustChanged = false) {
+  const later = paceJustChanged ? " Walk times update when you change the day or reload." : "";
+  document.getElementById("pace-note").textContent = describePace(walkingPace(walks)) + later;
 }
 
 // A "Start walk" button that times the walk from one class to the next. If the
@@ -326,7 +342,7 @@ function saveWalk(walk) {
 // when you reach the next class's building. A web page only gets location while
 // it's open on screen, so "I've arrived" always works too. Finished walks are saved.
 function createWalkTimer({ predictedMinutes, routeMeters, from, to }) {
-  const destination = findBuilding(to.buildingId);
+  const destination = placeOf(to);
   const timer = document.createElement("div");
   timer.className = "walk-timer";
   const button = document.createElement("button");
@@ -370,7 +386,10 @@ function createWalkTimer({ predictedMinutes, routeMeters, from, to }) {
       return;
     }
     const now = new Date();
-    const onTime = walkOnTimeResult(now.getHours() * 60 + now.getMinutes(), now.getDay(), to.days, toMinutes(to.time));
+    // Walks back to your starting point aren't on the way to a class.
+    const onTime = to.isStartingPoint
+      ? null
+      : walkOnTimeResult(now.getHours() * 60 + now.getMinutes(), now.getDay(), to.days, toMinutes(to.time));
     saveWalk({
       from: classLabel(from),
       to: classLabel(to),
@@ -447,6 +466,344 @@ function createWalkTimer({ predictedMinutes, routeMeters, from, to }) {
   return timer;
 }
 
+// The walk from one class to the next as a list item: time, distance, when to
+// leave, and the Start walk timer.
+// Where a stop is on the map: a class's building, or your starting point.
+function placeOf(entry) {
+  return entry.isStartingPoint ? entry : findBuilding(entry.buildingId);
+}
+
+// Your starting point as a stop in the day, next to your classes.
+function startingStop() {
+  return {
+    isStartingPoint: true,
+    id: `start@${startingPoint.lat.toFixed(5)},${startingPoint.lng.toFixed(5)}`,
+    lat: startingPoint.lat,
+    lng: startingPoint.lng,
+  };
+}
+
+// When to leave for a stop that takes `minutes` to reach, as list-item HTML:
+// "Leave by …" for a class (with a warning if the class before ends too
+// late), or when you'd get back to your starting point after your last class.
+function legTimingHtml(from, to, minutes) {
+  if (to.isStartingPoint) {
+    const ends = toMinutes(from.time) + from.lengthMinutes;
+    return `<span>Leave after ${escapeHtml(classLabel(from))} ends at ${formatMinutes(ends)}, back by about ${formatMinutes(ends + minutes)}</span>`;
+  }
+  const roomMinutes = to.room ? MINUTES_FROM_ENTRANCE_TO_ROOM : 0;
+  const leaveBy = toMinutes(to.time) - minutes - roomMinutes;
+  let timing = `Leave by ${formatMinutes(leaveBy)} for ${escapeHtml(classLabel(to))} at ${formatTime(to.time)}`;
+  if (roomMinutes) timing += ` (includes ${roomMinutes} min to reach room ${escapeHtml(to.room)})`;
+  let html = `<span>${timing}</span>`;
+  const previousEnds = from.isStartingPoint ? null : toMinutes(from.time) + from.lengthMinutes;
+  if (previousEnds !== null && previousEnds > leaveBy) {
+    html += `<span class="warning">${escapeHtml(classLabel(from))} ends at ${formatMinutes(previousEnds)}, so you'll be about ${previousEnds - leaveBy} min late.</span>`;
+  }
+  return html;
+}
+
+function walkLegItem(from, to, leg, walkMinutes) {
+  const item = document.createElement("li");
+  item.style.borderLeftColor = colorFor(to);
+  item.innerHTML =
+    `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
+    `<span>${walkMinutes} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}</span>` +
+    legTimingHtml(from, to, walkMinutes);
+  item.appendChild(createWalkTimer({ predictedMinutes: walkMinutes, routeMeters: leg.meters, from, to }));
+  return item;
+}
+
+// The trip from one class to the next by bike, drawn on the map, as a list item:
+// riding time (with time to lock up), distance, and when to leave.
+function bikeLegItem(from, to, bikeLeg, walkMinutes) {
+  const minutes = bikeMinutes(bikeLeg.seconds);
+  L.polyline(bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
+    .bindTooltip(`${minutes} min by bike`, { permanent: true, direction: "center" })
+    .addTo(routeLayer);
+  const item = document.createElement("li");
+  item.style.borderLeftColor = colorFor(to);
+  item.innerHTML =
+    `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
+    `<span>${bikeTotalText(bikeLeg.seconds, walkMinutes)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}</span>` +
+    legTimingHtml(from, to, minutes);
+  if (minutes >= walkMinutes) item.innerHTML += `<span class="leg-note">Walking is just as fast for this one.</span>`;
+  return item;
+}
+
+// The Get around by dropdown above the map and the Walk / Bike buttons above
+// the walks and in the "Time between two points" panel. They share one setting.
+function setUpTravelMode() {
+  const buttons = document.querySelectorAll(".travel-mode .chip");
+  const dropdown = document.getElementById("travel-mode-select");
+  function showMode() {
+    buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === travelMode)));
+    dropdown.value = travelMode;
+  }
+  function chooseMode(mode) {
+    travelMode = mode;
+    saveToStorage(TRAVEL_MODE_STORAGE_KEY, travelMode);
+    showMode();
+    renderRoutes();
+    renderTrip();
+  }
+  buttons.forEach((button) => button.addEventListener("click", () => chooseMode(button.dataset.mode)));
+  dropdown.addEventListener("change", () => chooseMode(parseTravelMode(JSON.stringify(dropdown.value))));
+  showMode();
+}
+
+// ---- Starting point ----
+
+// The "Starting point" line above the walks: where it is, and buttons to pick,
+// change or remove it.
+function showStartingPoint() {
+  document.getElementById("start-text").textContent = startingPoint
+    ? "Starting point set (🏠 on the map). Walks go from it to your first class and back."
+    : "No starting point yet. Pick one to add walks to your first class and back.";
+  document.getElementById("start-pick").textContent = startingPoint ? "Change" : "Pick on map";
+  document.getElementById("start-clear").hidden = !startingPoint;
+}
+
+// Waits for a tap on the map to set the starting point. While picking, taps on
+// study spots and routes reach the map instead of opening their popups.
+function setUpStartingPoint() {
+  const banner = document.getElementById("start-banner");
+  const mapElement = document.getElementById("map");
+  L.DomEvent.disableClickPropagation(banner);
+  const BannerControl = L.Control.extend({ onAdd: () => banner });
+  new BannerControl({ position: "topright" }).addTo(map);
+
+  function setPicking(isPicking) {
+    pickingStartingPoint = isPicking;
+    banner.hidden = !isPicking;
+    mapElement.classList.toggle("picking-start", isPicking);
+  }
+
+  document.getElementById("start-pick").addEventListener("click", () => {
+    // Placing a new study spot also waits for a map tap, so only one can wait at a time.
+    if (pendingSpot) document.getElementById("cancel-placing").click();
+    setPicking(true);
+    revealMap();
+  });
+  document.getElementById("start-cancel").addEventListener("click", () => setPicking(false));
+  document.getElementById("add-spot-toggle").addEventListener("click", () => setPicking(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && pickingStartingPoint) setPicking(false);
+  });
+  document.getElementById("start-clear").addEventListener("click", () => {
+    startingPoint = null;
+    try {
+      localStorage.removeItem(STARTING_POINT_STORAGE_KEY);
+    } catch {
+      // Storage unavailable: it's cleared for this visit.
+    }
+    renderRoutes();
+  });
+  map.on("click", (event) => {
+    if (!pickingStartingPoint || pendingSpot) return;
+    startingPoint = { lat: Number(event.latlng.lat.toFixed(6)), lng: Number(event.latlng.lng.toFixed(6)) };
+    saveToStorage(STARTING_POINT_STORAGE_KEY, startingPoint);
+    setPicking(false);
+    renderRoutes();
+  });
+}
+
+// ---- Time between two points (lookup logic in trip-planner.js) ----
+
+const TRIP_COLOR = "#7c3aed";
+// The trip being timed: the two places found for what was typed, and the
+// walking route between them.
+const trip = { from: null, to: null, walk: null, bike: null };
+let tripGeneration = 0;
+// Whether the panel shows the full trip or only its total time. Phones start
+// with only the total, so the panel doesn't cover the whole map.
+let tripDetailsShown = true;
+
+function tripPlaces() {
+  return [...BUILDINGS, ...STUDY_SPOTS, ...addedSpots, ...DINING_HALLS];
+}
+
+function showTripDetails() {
+  const hasResult = trip.from !== null && trip.to !== null;
+  const button = document.getElementById("trip-details");
+  button.hidden = !hasResult;
+  button.textContent = tripDetailsShown ? "Less" : "Details";
+  button.setAttribute("aria-expanded", String(tripDetailsShown));
+  const panel = document.getElementById("trip-panel");
+  panel.classList.toggle("trip-collapsed", hasResult && !tripDetailsShown);
+  // The Walk / Bike switch only means something once there's a trip to time.
+  panel.classList.toggle("trip-unset", !hasResult);
+}
+
+function tripPin(point, letter) {
+  const icon = L.divIcon({ className: "trip-pin", html: letter, iconSize: [26, 26], iconAnchor: [13, 13] });
+  return L.marker([point.lat, point.lng], { icon, interactive: false, keyboard: false });
+}
+
+// Addresses already looked up this visit, so searching again doesn't ask twice.
+const addressCache = new Map();
+let lastAddressSearchAt = 0;
+
+// Finds what was typed: a place the app knows by name, or an address in
+// Champaign–Urbana. Returns { lat, lng, name } or null if nothing matched;
+// throws if the address search couldn't be reached.
+async function findTripPlace(query) {
+  const known = findKnownPlace(query, tripPlaces());
+  if (known) return { lat: known.lat, lng: known.lng, name: known.name };
+  const key = simplifyName(query);
+  if (!addressCache.has(key)) {
+    // The address search allows one search per second.
+    const wait = lastAddressSearchAt + ADDRESS_SEARCH_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    lastAddressSearchAt = Date.now();
+    const response = await fetch(addressSearchUrl(query), { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`Address search failed: ${response.status}`);
+    addressCache.set(key, parseAddressResults(await response.json()));
+  }
+  return addressCache.get(key);
+}
+
+// The walk or bike ride between the two places, on the map and in the panel.
+async function renderTrip() {
+  const generation = ++tripGeneration;
+  tripLayer.clearLayers();
+  const step = document.getElementById("trip-step");
+  const result = document.getElementById("trip-result");
+  result.innerHTML = "";
+  showTripDetails();
+  if (!trip.from || !trip.to) {
+    step.textContent = "";
+    return;
+  }
+  tripPin(trip.from, "A").addTo(tripLayer);
+  tripPin(trip.to, "B").addTo(tripLayer);
+  step.textContent = `A: ${trip.from.name} → B: ${trip.to.name}`;
+  result.innerHTML = '<p class="status">Finding the time…</p>';
+
+  trip.walk ??= fetchRoute(trip.from, trip.to, "foot");
+  const byBike = travelMode === "bike";
+  if (byBike) trip.bike ??= fetchRoute(trip.from, trip.to, "bike");
+  const [walk, bike] = await Promise.all([trip.walk, byBike ? trip.bike : null]);
+  if (generation !== tripGeneration) return;
+  const walkMinutes = walkMinutesFor(walk.meters);
+  const lines = [];
+  if (bike) {
+    L.polyline(bike.path, { color: TRIP_COLOR, weight: 5, opacity: 0.9 })
+      .bindTooltip(`${bikeMinutes(bike.seconds)} min by bike`, { permanent: true, direction: "center" })
+      .addTo(tripLayer);
+    lines.push(
+      `<strong>${bikeTotalText(bike.seconds, walkMinutes)}</strong>`,
+      `${Math.round(bike.meters)} m by bike route${bike.isEstimate ? " (straight-line estimate)" : ""}.`,
+    );
+    if (bikeMinutes(bike.seconds) >= walkMinutes) lines.push("<em>Walking is just as fast for this one.</em>");
+  } else {
+    L.polyline(walk.path, { color: TRIP_COLOR, weight: 5, opacity: 0.9 })
+      .bindTooltip(`${walkMinutes} min walk`, { permanent: true, direction: "center" })
+      .addTo(tripLayer);
+    lines.push(
+      `<strong>${walkMinutes} min walk</strong> · ${Math.round(walk.meters)} m${walk.isEstimate ? " (straight-line estimate)" : ""}`,
+    );
+    const pace = walkingPace(walks);
+    lines.push(`<small>At ${pace.isYours ? "your" : "a standard"} pace of ${pace.mph.toFixed(1)} mph.</small>`);
+  }
+  result.innerHTML = lines.map((line) => `<p>${line}</p>`).join("");
+  // Leave room on the right for the panel, so it doesn't cover the trip.
+  const panelWidth = document.getElementById("trip-control").offsetWidth;
+  map.fitBounds(L.featureGroup(tripLayer.getLayers()).getBounds(), {
+    paddingTopLeft: [40, 40],
+    paddingBottomRight: [Math.min(panelWidth + 30, map.getSize().x / 2), 40],
+  });
+}
+
+// The "Time between two points" panel in the map's corner: type a start and an
+// end, press Find times, then switch between Walk and Bike.
+function setUpTripControl() {
+  const control = document.getElementById("trip-control");
+  const toggle = document.getElementById("trip-toggle");
+  const panel = document.getElementById("trip-panel");
+  const form = document.getElementById("trip-form");
+  const fromInput = document.getElementById("trip-from");
+  const toInput = document.getElementById("trip-to");
+  const findButton = document.getElementById("trip-find");
+  const message = document.getElementById("trip-message");
+  // Same as the add-spot panel: clicks and scrolls on the panel stay off the map.
+  L.DomEvent.disableClickPropagation(control);
+  L.DomEvent.disableScrollPropagation(control);
+  const TripControl = L.Control.extend({ onAdd: () => control });
+  new TripControl({ position: "topright" }).addTo(map);
+
+  function showMessage(text, isError = false) {
+    message.textContent = text;
+    message.className = isError ? "form-error" : "status";
+  }
+
+  // Suggestions under the boxes: the places the app knows by name.
+  function fillSuggestions() {
+    document.getElementById("trip-places").innerHTML = tripPlaces()
+      .map((place) => `<option value="${escapeHtml(place.name)}"></option>`)
+      .join("");
+  }
+
+  function showPanel(isOpen) {
+    panel.hidden = !isOpen;
+    toggle.setAttribute("aria-expanded", String(isOpen));
+    renderTrip();
+  }
+
+  toggle.addEventListener("click", () => {
+    if (!panel.hidden) {
+      fromInput.focus();
+      return;
+    }
+    fillSuggestions();
+    showMessage("");
+    showPanel(true);
+    revealMap();
+    fromInput.focus();
+  });
+  document.getElementById("trip-close").addEventListener("click", () => {
+    Object.assign(trip, { from: null, to: null, walk: null, bike: null });
+    form.reset();
+    showMessage("");
+    showPanel(false);
+  });
+  document.getElementById("trip-details").addEventListener("click", () => {
+    tripDetailsShown = !tripDetailsShown;
+    showTripDetails();
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const problem = tripQueryError(fromInput.value, "from") || tripQueryError(toInput.value, "to");
+    if (problem) {
+      showMessage(problem, true);
+      return;
+    }
+    findButton.disabled = true;
+    showMessage("Looking up the places…");
+    try {
+      const from = await findTripPlace(fromInput.value);
+      const to = from ? await findTripPlace(toInput.value) : null;
+      const missing = !from ? fromInput.value : !to ? toInput.value : null;
+      if (missing !== null) {
+        showMessage(
+          `Couldn't find "${missing.trim()}" in Champaign–Urbana. Check the spelling, or try a street address like 201 N Goodwin Ave or a building name like Siebel.`,
+          true,
+        );
+        return;
+      }
+      Object.assign(trip, { from, to, walk: null, bike: null });
+      tripDetailsShown = !PHONE_SCREEN.matches;
+      showMessage("");
+      renderTrip();
+    } catch {
+      showMessage("Couldn't reach the address search. Check your connection and try again, or type a building name.", true);
+    } finally {
+      findButton.disabled = false;
+    }
+  });
+}
+
 let routeGeneration = 0;
 
 async function renderRoutes() {
@@ -455,7 +812,9 @@ async function renderRoutes() {
   const legList = document.getElementById("leg-list");
   routeLayer.clearLayers();
   legList.innerHTML = "";
+  showPaceNote();
 
+  showStartingPoint();
   const day = classesOn(selectedDay);
   day.forEach((entry, index) => {
     const building = findBuilding(entry.buildingId);
@@ -463,58 +822,54 @@ async function renderRoutes() {
       .bindTooltip(`${index + 1}. ${escapeHtml(classLabel(entry))} · ${formatTime(entry.time)}`)
       .addTo(routeLayer);
   });
+  if (startingPoint) {
+    const icon = L.divIcon({ className: "start-marker", html: "🏠", iconSize: [30, 30] });
+    L.marker([startingPoint.lat, startingPoint.lng], { icon, keyboard: false })
+      .bindTooltip("Your starting point")
+      .addTo(routeLayer);
+  }
 
-  if (day.length < 2) {
+  // Each walk goes from one stop to the next: your starting point (if set),
+  // your classes in order, and back to your starting point.
+  const stops = dayStops(day, startingPoint ? startingStop() : null);
+  if (stops.length < 2) {
+    const pickHint = startingPoint ? "" : " Pick a starting point above to see walks to and from it.";
     status.textContent =
       day.length === 0
         ? `No classes on ${DAY_LONG[selectedDay]}.`
-        : `Only one class on ${DAY_LONG[selectedDay]}, so there are no walks between classes.`;
+        : `Only one class on ${DAY_LONG[selectedDay]}, so there are no walks between classes.${pickHint}`;
     if (day.length === 1) {
       const building = findBuilding(day[0].buildingId);
       map.setView([building.lat, building.lng], 17);
     }
     return;
   }
-  status.textContent = "Finding walking routes…";
+  const byBike = travelMode === "bike";
+  status.textContent = byBike ? "Finding bike routes…" : "Finding walking routes…";
 
-  const legs = await Promise.all(
-    day.slice(1).map((entry, index) =>
-      fetchWalkingRoute(findBuilding(day[index].buildingId), findBuilding(entry.buildingId)),
-    ),
-  );
+  const routesFor = (profile) =>
+    Promise.all(stops.slice(1).map((entry, index) => cachedRoute(placeOf(stops[index]), placeOf(entry), profile)));
+  const [legs, bikeLegs] = await Promise.all([routesFor("foot"), byBike ? routesFor("bike") : null]);
   if (generation !== routeGeneration) return;
 
   legs.forEach((leg, index) => {
-    const from = day[index];
-    const to = day[index + 1];
-    const color = colorFor(to);
-    const walkMinutes = Math.max(1, Math.round(leg.seconds / 60));
-    const roomMinutes = to.room ? MINUTES_FROM_ENTRANCE_TO_ROOM : 0;
-    const leaveBy = toMinutes(to.time) - walkMinutes - roomMinutes;
-    const previousEnds = toMinutes(from.time) + from.lengthMinutes;
-
-    const line = L.polyline(leg.path, { color, weight: 5, opacity: 0.85 }).addTo(routeLayer);
-    line.bindTooltip(`${walkMinutes} min walk`, { permanent: true, direction: "center" });
-
-    const item = document.createElement("li");
-    item.style.borderLeftColor = color;
-    let timing = `Leave by ${formatMinutes(leaveBy)} for ${escapeHtml(classLabel(to))} at ${formatTime(to.time)}`;
-    if (roomMinutes) timing += ` (includes ${roomMinutes} min to reach room ${escapeHtml(to.room)})`;
-    item.innerHTML =
-      `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
-      `<span>${walkMinutes} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}</span>` +
-      `<span>${timing}</span>`;
-    if (previousEnds > leaveBy) {
-      item.innerHTML += `<span class="warning">${escapeHtml(classLabel(from))} ends at ${formatMinutes(previousEnds)}, so you'll be about ${previousEnds - leaveBy} min late.</span>`;
+    const from = stops[index];
+    const to = stops[index + 1];
+    const walkMinutes = walkMinutesFor(leg.meters);
+    if (byBike) {
+      legList.appendChild(bikeLegItem(from, to, bikeLegs[index], walkMinutes));
+      return;
     }
-    item.appendChild(createWalkTimer({ predictedMinutes: walkMinutes, routeMeters: leg.meters, from, to }));
-    legList.appendChild(item);
+    L.polyline(leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
+      .bindTooltip(`${walkMinutes} min walk`, { permanent: true, direction: "center" })
+      .addTo(routeLayer);
+    legList.appendChild(walkLegItem(from, to, leg, walkMinutes));
   });
 
-  const anyEstimates = legs.some((leg) => leg.isEstimate);
-  status.textContent = anyEstimates
-    ? "Couldn't reach the routing service, so some walks are straight-line estimates."
-    : "";
+  const anyEstimates = [...legs, ...(bikeLegs ?? [])].some((leg) => leg.isEstimate);
+  const notes = [];
+  if (anyEstimates) notes.push("Couldn't reach the routing service, so some routes are straight-line estimates.");
+  status.textContent = notes.join(" ");
   // Frame the walks together with the study spots, so both are visible at once.
   const visibleLayers = [...routeLayer.getLayers(), ...spotLayer.getLayers()];
   map.fitBounds(L.featureGroup(visibleLayers).getBounds(), { padding: [30, 30] });
@@ -643,7 +998,7 @@ function selectDay(day) {
   renderWeek();
   renderRoutes();
   renderSpots();
-  renderMeetups();
+  renderTrip();
 }
 
 // The hour the study-spot time picker is set to, on the spots' 0–30 hour scale.
@@ -658,16 +1013,17 @@ function setSpotTimeToNow() {
   document.getElementById("spot-time").value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
-// One collapsible editor in a spot's popup ("Edit hours" or "Edit how full").
+// One collapsible editor in a spot's popup ("Edit hours", "How full is it?" or "Details").
 // Every editor shares this shape, so one set of page-wide listeners handles them all.
-function spotEditor(kind, spotId, title, fieldsHtml, canReset, isOpen) {
+function spotEditor(kind, spotId, title, fieldsHtml, canReset, isOpen, submitLabel = "Save", extraButtonsHtml = "") {
   return (
     `<details class="spot-edit"${isOpen ? " open" : ""}><summary>${title}</summary>` +
     `<form class="spot-editor" data-kind="${kind}" data-spot-id="${escapeHtml(spotId)}" novalidate>` +
     fieldsHtml +
     `<p class="editor-message" role="status"></p>` +
-    `<div class="editor-actions"><button type="submit">Save</button>` +
+    `<div class="editor-actions"><button type="submit">${submitLabel}</button>` +
     (canReset ? `<button type="button" class="secondary" data-reset>Reset</button>` : "") +
+    extraButtonsHtml +
     `</div></form></details>`
   );
 }
@@ -690,25 +1046,69 @@ function percentPreview(percent) {
   return `<span class="swatch" style="background:${level.color}"></span>${percent}% full · ${level.label}`;
 }
 
-function fullnessEditor(spotId, percent, canReset, isOpen) {
+// "How full is it?": one slider with two ways to save it. "Report for now"
+// records what you see right now and teaches the Predicted view; "Set as
+// usual" makes the spot show that percent at every hour (Reset undoes it).
+function howFullEditor(spotId, percent, canReset, isOpen) {
+  const count = spotReports.filter((report) => report.spotId === spotId).length;
+  const reports = count === 0 ? "no reports yet" : `${count} report${count === 1 ? "" : "s"} so far`;
   const fields =
     `<label>How full is it? <input type="range" name="percent" min="0" max="100" step="5" value="${percent}" /></label>` +
-    `<p class="percent-preview">${percentPreview(percent)}</p>`;
-  return spotEditor("fullness", spotId, "Edit how full", fields, canReset, isOpen);
+    `<p class="percent-preview">${percentPreview(percent)}</p>` +
+    `<p class="editor-note">Report for now saves what you see at this time and teaches Predicted (${reports}). ` +
+    `Set as usual makes this spot always show that percent.</p>`;
+  // Only your own reports can be undone, newest first; imported ones stay.
+  const last = lastReportByYou(spotReports, spotId);
+  const buttons =
+    `<button type="submit" class="secondary" data-action="usual">Set as usual</button>` +
+    (last
+      ? `<button type="button" class="secondary" data-undo-report>Undo last report (${last.percent}%, ${reportTime(last)})</button>`
+      : "");
+  return spotEditor("fullness", spotId, "How full is it?", fields, canReset, isOpen, "Report for now", buttons);
+}
+
+// "Details": a spot's bathrooms, seats and outlets, with boxes to fill them in
+// or correct them. Blank boxes mean "not known"; for built-in spots the seat
+// count the app already has shows as a hint in its box.
+function detailsEditor(spotId, details, known) {
+  const list = describeSpotDetails(details, known)
+    .map(([label, text]) => `<li><span>${label}</span><strong>${escapeHtml(text)}</strong></li>`)
+    .join("");
+  const boxes = SPOT_DETAIL_FIELDS.map((field) => {
+    const { label, min, max } = SPOT_DETAIL_LIMITS[field];
+    const hint = field === "seats" && known.seats ? ` placeholder="${known.seats}"` : "";
+    return (
+      `<label>${label} <input type="number" name="${field}" min="${min}" max="${max}" step="1" inputmode="numeric"` +
+      ` value="${details[field] ?? ""}"${hint} /></label>`
+    );
+  }).join("");
+  const fields =
+    `<ul class="spot-details">${list}</ul>` +
+    `<div class="details-row">${boxes}</div>` +
+    `<p class="editor-note">Leave a box blank if you don't know.</p>`;
+  return spotEditor("details", spotId, "Details", fields, Object.keys(details).length > 0, false);
+}
+
+// "Mon 2:05 PM", when a report was made.
+function reportTime(report) {
+  return `${DAY_SHORT[report.day]} ${formatMinutes(report.minute)}`;
 }
 
 // The editors at the bottom of every spot's popup. The confirmation line sits
 // above them so it stays visible after an editor closes. openFullness starts
-// "Edit how full" open, for a spot that was just added.
+// "How full is it?" open, for a spot that was just added. Study spots also get
+// "Details" (known is what the app knows without the user, see spot-details.js).
 // includeFullness is false for dining halls, which only have hours.
 function popupEditors(
   spotId,
-  { hours, canResetHours, hoursNote, percent, canResetPercent, openFullness = false, includeFullness = true },
+  { hours, canResetHours, hoursNote, percent, canResetPercent, openFullness = false, includeFullness = true, known = {} },
 ) {
   return (
     `<p class="spot-saved" role="status"></p>` +
     hoursEditor(spotId, hours, canResetHours, hoursNote) +
-    (includeFullness ? fullnessEditor(spotId, percent, canResetPercent, openFullness) : "")
+    (includeFullness
+      ? howFullEditor(spotId, percent, canResetPercent, openFullness) + detailsEditor(spotId, editedDetails[spotId] ?? {}, known)
+      : "")
   );
 }
 
@@ -753,7 +1153,6 @@ function diningPopup(hall, status, closure) {
 function renderDiningHalls() {
   diningLayer.clearLayers();
   for (const hall of DINING_HALLS) spotMarkers.delete(hall.id);
-  if (!document.getElementById("show-dining").checked) return;
   const hour = selectedSpotHour();
   const date = dateInWeekOf(new Date(), selectedDay);
   for (const hall of DINING_HALLS) {
@@ -779,7 +1178,7 @@ function hoursText(hours) {
 function spotPopup(spot, status) {
   const level = CROWD_LEVELS[status.level];
   const hours = spotHoursOn(spot, selectedDay);
-  const setByYou = Number.isFinite(spot.fixedPercentFull) ? " (set by you)" : "";
+  const setByYou = Number.isFinite(spot.fixedPercentFull) && status.reportCount === null ? " (set by you)" : "";
   const seats =
     status.level === "closed"
       ? `Opens ${formatSpotHour(hours.open)}`
@@ -793,6 +1192,7 @@ function spotPopup(spot, status) {
   return (
     `<strong>${escapeHtml(spot.name)}</strong><br>` +
     `<span style="color:${level.color};font-weight:600">${level.label}</span> · ${seats}<br>` +
+    predictionNote(status) +
     `<small>${features.join(" · ")} · ${hoursText(hours)}${hoursNote}</small>` +
     `<p class="spot-note">${escapeHtml(spot.note)}</p>` +
     popupEditors(spot.id, {
@@ -801,29 +1201,57 @@ function spotPopup(spot, status) {
       hoursNote: followsWeek ? "Saving sets these hours for every day of the week. Reset brings back the weekly schedule." : "",
       percent,
       canResetPercent: Number.isFinite(spot.fixedPercentFull),
+      known: { seats: spot.defaultSeats, hasOutlets: spot.defaultOutlets },
     })
   );
 }
 
-// A spot the user added is colored by how full they said it is while it is open,
-// and gray outside the hours they set (if they set any).
-function addedSpotLevel(spot, hour) {
+// "Predicted from 3 reports…" under a spot's status while Predicted is on.
+function predictionNote(view) {
+  if (view.reportCount === null) return "";
+  return `<small class="prediction-note">${describePrediction(view.reportCount, selectedDay)}</small><br>`;
+}
+
+// What a built-in spot shows: its usual status (sample model, or the percent
+// set with "Set as usual"), or with Predicted on, that blended with reports.
+// reportCount is null when not predicting. Closed spots stay closed.
+function spotView(spot, day, hour) {
+  const status = spotStatus(spot, day, hour);
+  if (!showPredicted || status.level === "closed") return { ...status, reportCount: null };
+  const { percent, reportCount } = predictPercent(spotReports, spot.id, day, hour, status.percentFull);
+  return {
+    level: crowdLevelFor(percent / 100),
+    freeSeats: Math.round(spot.seats * (1 - percent / 100)),
+    percentFull: percent,
+    reportCount,
+  };
+}
+
+// A spot the user added is colored by how full they said it is (or, with
+// Predicted on, what reports predict) while it is open, and gray outside the
+// hours they set (if they set any). Returns { levelName, percent, reportCount }.
+function addedSpotView(spot, hour) {
   const hours = editedHours[spot.id];
-  return hours && !isSpotOpen(hours, hour) ? "closed" : addedSpotCrowdLevel(spot);
+  if (hours && !isSpotOpen(hours, hour)) return { levelName: "closed", percent: null, reportCount: null };
+  const { percent, reportCount } = showPredicted
+    ? predictPercent(spotReports, spot.id, selectedDay, hour, spot.percentFull)
+    : { percent: spot.percentFull, reportCount: null };
+  return { levelName: crowdLevelFor(percent / 100), percent, reportCount };
 }
 
 // "Filling up · 70% full", or just "Closed" outside its hours.
-function addedSpotFullness(spot, levelName) {
-  const label = CROWD_LEVELS[levelName].label;
-  return levelName === "closed" ? label : `${label} · ${spot.percentFull}% full`;
+function addedSpotFullness(view) {
+  const label = CROWD_LEVELS[view.levelName].label;
+  return view.levelName === "closed" ? label : `${label} · ${view.percent}% full`;
 }
 
-function addedSpotPopup(spot, levelName, openFullness = false) {
-  const level = CROWD_LEVELS[levelName];
+function addedSpotPopup(spot, view, openFullness = false) {
+  const level = CROWD_LEVELS[view.levelName];
   const hours = editedHours[spot.id];
   return (
     `<strong>${escapeHtml(spot.name)}</strong><br>` +
-    `<span style="color:${level.color};font-weight:600">${addedSpotFullness(spot, levelName)}</span> (added by you)<br>` +
+    `<span style="color:${level.color};font-weight:600">${addedSpotFullness(view)}</span> (added by you)<br>` +
+    predictionNote(view) +
     `<small>${hoursText(hours)}</small>` +
     // An added spot always has its own percent, so there is nothing to reset it to.
     popupEditors(spot.id, {
@@ -865,11 +1293,44 @@ function updateSpotFullness(spotId, percent, message) {
   afterSpotEdit(spotId, message);
 }
 
+// Saves or clears (null) a spot's details, then redraws and reopens its popup.
+function updateSpotDetails(spotId, details, message) {
+  editedDetails = details && Object.keys(details).length > 0 ? { ...editedDetails, [spotId]: details } : withoutKey(editedDetails, spotId);
+  saveToStorage(SPOT_DETAILS_STORAGE_KEY, editedDetails);
+  applySpotDetails(editedDetails);
+  afterSpotEdit(spotId, message);
+}
+
+// Saves a report of how full a spot is right now, then redraws and reopens its popup.
+function addSpotReport(spotId, percent) {
+  const report = makeReport(spotId, percent);
+  spotReports = [...spotReports, report].slice(-MAX_SAVED_REPORTS);
+  saveToStorage(SPOT_REPORTS_STORAGE_KEY, spotReports);
+  const predictedHint = showPredicted ? "" : " Turn on Predicted above the map to see what your reports predict.";
+  afterSpotEdit(spotId, `Reported ${percent}% full for ${reportTime(report)}.${predictedHint}`);
+}
+
+// Removes your newest report for a spot (say, one made by mistake), then redraws and reopens its popup.
+function undoLastReport(spotId) {
+  const last = lastReportByYou(spotReports, spotId);
+  if (!last) return;
+  spotReports = withoutReport(spotReports, last.id);
+  saveToStorage(SPOT_REPORTS_STORAGE_KEY, spotReports);
+  afterSpotEdit(spotId, `Undid your report of ${last.percent}% full from ${reportTime(last)}.`);
+}
+
+// How many reports the Predicted view is using, for the line above the spot list.
+function predictedSummary() {
+  if (spotReports.length === 0) {
+    return "Predicted is on, but there are no reports yet: open a spot and use Report for now under How full is it?";
+  }
+  return `Predicted from ${spotReports.length} report${spotReports.length === 1 ? "" : "s"} in all.`;
+}
+
 // Redraws everything that depends on a spot, and reopens its popup with the
 // editors closed and a message saying the change worked.
 function afterSpotEdit(spotId, message) {
   renderSpots();
-  renderMeetups();
 
   const marker = spotMarkers.get(spotId);
   let popup;
@@ -882,7 +1343,7 @@ function afterSpotEdit(spotId, message) {
     if (!spot) return;
     popup = L.popup()
       .setLatLng([spot.lat, spot.lng])
-      .setContent(spotPopup(spot, spotStatus(spot, selectedDay, selectedSpotHour())))
+      .setContent(spotPopup(spot, spotView(spot, selectedDay, selectedSpotHour())))
       .openOn(map);
   }
   // The popup was redrawn with the editors closed; show what changed above them.
@@ -900,7 +1361,22 @@ function setUpSpotEditing() {
     const spotId = form.dataset.spotId;
     if (form.dataset.kind === "fullness") {
       const percent = Number(form.elements.percent.value);
-      updateSpotFullness(spotId, percent, `Saved: ${percent}% full.`);
+      // Enter in the form counts as Report for now, the first button.
+      if (event.submitter?.dataset.action === "usual") updateSpotFullness(spotId, percent, `Set as usual: ${percent}% full.`);
+      else addSpotReport(spotId, percent);
+      return;
+    }
+    if (form.dataset.kind === "details") {
+      const { details, error } = detailsFromInputs(
+        Object.fromEntries(SPOT_DETAIL_FIELDS.map((field) => [field, form.elements[field].value])),
+      );
+      if (error) {
+        const message = form.querySelector(".editor-message");
+        message.textContent = error;
+        message.classList.add("form-error");
+        return;
+      }
+      updateSpotDetails(spotId, details, "Details saved.");
       return;
     }
     const hours = hoursFromTimes(form.elements.open.value, form.elements.close.value);
@@ -915,8 +1391,11 @@ function setUpSpotEditing() {
   document.addEventListener("click", (event) => {
     const form = event.target.closest(".spot-editor");
     if (!form) return;
-    if (event.target.closest("[data-reset]")) {
+    if (event.target.closest("[data-undo-report]")) {
+      undoLastReport(form.dataset.spotId);
+    } else if (event.target.closest("[data-reset]")) {
       if (form.dataset.kind === "fullness") updateSpotFullness(form.dataset.spotId, null, "How full reset to the usual pattern.");
+      else if (form.dataset.kind === "details") updateSpotDetails(form.dataset.spotId, null, "Details reset.");
       else updateSpotHours(form.dataset.spotId, null, "Hours reset.");
     } else if (event.target.matches('input[type="time"]')) {
       showTimePicker(event.target);
@@ -958,13 +1437,12 @@ function showSpotOnMap(spotId) {
 
 function renderSpots() {
   const hour = selectedSpotHour();
-  const showOnMap = document.getElementById("show-spots").checked;
   spotLayer.clearLayers();
   spotMarkers.clear();
 
-  const statuses = STUDY_SPOTS.map((spot) => ({ spot, status: spotStatus(spot, selectedDay, hour) }));
+  const statuses = STUDY_SPOTS.map((spot) => ({ spot, status: spotView(spot, selectedDay, hour) }));
   for (const { spot, status } of statuses) {
-    if (!showOnMap || !spotMatchesFilters(spot, status)) continue;
+    if (!spotMatchesFilters(spot, status)) continue;
     // Bigger spots get slightly bigger dots, so the huge libraries stand out.
     const radius = 7 + Math.min(6, Math.sqrt(spot.seats) / 5);
     const marker = L.circleMarker([spot.lat, spot.lng], {
@@ -979,7 +1457,7 @@ function renderSpots() {
       .addTo(spotLayer);
     spotMarkers.set(spot.id, marker);
   }
-  renderAddedSpots(showOnMap);
+  renderAddedSpots();
   renderDiningHalls();
 
   const shown = statuses
@@ -988,7 +1466,8 @@ function renderSpots() {
   const openCount = statuses.filter(({ status }) => status.level === "open").length;
   document.getElementById("spot-summary").textContent =
     `${DAY_LONG[selectedDay]} at ${formatSpotHour(hour)}: ${openCount} of ${STUDY_SPOTS.length} spots have plenty of room. ` +
-    "Seat counts are sample data.";
+    "Seat counts are sample data." +
+    (showPredicted ? ` ${predictedSummary()}` : "");
 
   const list = document.getElementById("spot-list");
   list.innerHTML = "";
@@ -1016,12 +1495,11 @@ function renderSpots() {
 // Spots the user added are colored by how full they said it is (gray outside any
 // hours they set) and ignore the filters, since the app knows nothing about their
 // quiet or outlets.
-function renderAddedSpots(showOnMap) {
+function renderAddedSpots() {
   const hour = selectedSpotHour();
   for (const spot of addedSpots) {
-    if (!showOnMap) break;
-    const levelName = addedSpotLevel(spot, hour);
-    const level = CROWD_LEVELS[levelName];
+    const view = addedSpotView(spot, hour);
+    const level = CROWD_LEVELS[view.levelName];
     const marker = L.circleMarker([spot.lat, spot.lng], {
       radius: 9,
       color: "#0f172a",
@@ -1030,8 +1508,8 @@ function renderAddedSpots(showOnMap) {
       fillColor: level.color,
       fillOpacity: 0.9,
     })
-      .bindPopup(addedSpotPopup(spot, levelName))
-      .bindTooltip(`${escapeHtml(spot.name)}: ${addedSpotFullness(spot, levelName)} (added by you)`)
+      .bindPopup(addedSpotPopup(spot, view))
+      .bindTooltip(`${escapeHtml(spot.name)}: ${addedSpotFullness(view)} (added by you)`)
       .addTo(spotLayer);
     spotMarkers.set(spot.id, marker);
   }
@@ -1043,14 +1521,14 @@ function renderAddedSpots(showOnMap) {
     return;
   }
   for (const spot of addedSpots) {
-    const levelName = addedSpotLevel(spot, hour);
+    const view = addedSpotView(spot, hour);
     const item = document.createElement("li");
     item.className = "added-spot";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "spot-item";
-    button.style.borderLeftColor = CROWD_LEVELS[levelName].color;
-    button.innerHTML = `<strong>${escapeHtml(spot.name)}</strong><span>${addedSpotFullness(spot, levelName)}</span>`;
+    button.style.borderLeftColor = CROWD_LEVELS[view.levelName].color;
+    button.innerHTML = `<strong>${escapeHtml(spot.name)}</strong><span>${addedSpotFullness(view)}</span>`;
     button.addEventListener("click", () => showSpotOnMap(spot.id));
     const removeButton = document.createElement("button");
     removeButton.type = "button";
@@ -1063,6 +1541,10 @@ function renderAddedSpots(showOnMap) {
       if (editedHours[spot.id]) {
         editedHours = withoutKey(editedHours, spot.id);
         saveSpotHours();
+      }
+      if (editedDetails[spot.id]) {
+        editedDetails = withoutKey(editedDetails, spot.id);
+        saveToStorage(SPOT_DETAILS_STORAGE_KEY, editedDetails);
       }
       renderSpots();
     });
@@ -1147,11 +1629,11 @@ function setUpAddSpotForm() {
     showState("closed");
     renderSpots();
     // Opening the new spot's details shows right away that it was added, with
-    // "Edit how full" already open so the user can set it next. The popup is
+    // "How full is it?" already open so the user can set it next. The popup is
     // built open (not opened afterward) so the map makes room for its full height.
     const marker = spotMarkers.get(spot.id);
     if (marker) {
-      marker.setPopupContent(addedSpotPopup(spot, addedSpotLevel(spot, selectedSpotHour()), true));
+      marker.setPopupContent(addedSpotPopup(spot, addedSpotView(spot, selectedSpotHour()), true));
       marker.openPopup();
     }
   });
@@ -1171,148 +1653,20 @@ function showTimePicker(input) {
   }
 }
 
-// Opens a spot's details on the map as of a given time, even if filters hide its dot.
-function showSpotAt(spot, status) {
-  revealMap();
-  map.setView([spot.lat, spot.lng], Math.max(map.getZoom(), 17));
-  L.popup().setLatLng([spot.lat, spot.lng]).setContent(spotPopup(spot, status)).openOn(map);
-}
-
-function renderGroups() {
-  const list = document.getElementById("group-list");
-  list.innerHTML = "";
-  if (groups.length === 0) {
-    list.innerHTML = '<li class="empty">No groups yet. Make one below.</li>';
-    return;
-  }
-  for (const group of groups) {
-    const item = document.createElement("li");
-    const members = group.memberIds.map(findFriend);
-    const toggle = document.createElement("label");
-    toggle.className = "group-toggle";
-    toggle.innerHTML =
-      `<input type="checkbox" ${group.shown ? "checked" : ""} />` +
-      `<span><strong>${escapeHtml(group.name)}</strong>` +
-      `<span class="members">${members
-        .map((friend) => `<span class="swatch" style="background:${friend.color}"></span>${escapeHtml(friend.name)}`)
-        .join(" ")}</span></span>`;
-    toggle.querySelector("input").addEventListener("change", (event) => {
-      group.shown = event.target.checked;
-      saveGroups();
-      renderMeetups();
-    });
-    const removeButton = document.createElement("button");
-    removeButton.className = "remove";
-    removeButton.textContent = "Remove";
-    removeButton.setAttribute("aria-label", `Remove group ${group.name}`);
-    removeButton.addEventListener("click", () => {
-      groups = groups.filter((other) => other !== group);
-      saveGroups();
-      render();
-    });
-    item.append(toggle, removeButton);
-    list.appendChild(item);
-  }
-}
-
-function formatWindow(window) {
-  if (window.start === 0 && window.end === 24 * 60) return "All day";
-  const end = window.end === 24 * 60 ? "midnight" : formatMinutes(window.end);
-  return `${formatMinutes(window.start)}–${end}`;
-}
-
-function formatDuration(minutes) {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) return `${rest} min`;
-  return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`;
-}
-
-function renderMeetups() {
-  document.getElementById("meetup-day-name").textContent = DAY_LONG[selectedDay];
-  const list = document.getElementById("meetup-list");
-  list.innerHTML = "";
-  const shown = groups.filter((group) => group.shown);
-  if (shown.length === 0) {
-    list.innerHTML = '<li class="empty">Check a friend group above to see when you can meet up.</li>';
-    return;
-  }
-  for (const group of shown) {
-    const members = group.memberIds.map(findFriend);
-    const schedules = [classes, ...members.map((friend) => friend.classes)];
-    const windows = sharedFreeWindows(schedules, selectedDay);
-    const people = namesList(["You", ...members.map((friend) => friend.name)]);
-    if (windows.length === 0) {
-      const item = document.createElement("li");
-      item.innerHTML =
-        `<strong>${escapeHtml(group.name)}</strong>` +
-        `<span>No shared free time of ${MEETUP_MIN_MINUTES} min or more.</span>`;
-      list.appendChild(item);
-      continue;
-    }
-    for (const window of windows) {
-      const item = document.createElement("li");
-      item.style.borderLeftColor = members[0].color;
-      item.innerHTML =
-        `<strong>${escapeHtml(group.name)} · ${formatWindow(window)}</strong>` +
-        `<span>${escapeHtml(people)} are free for ${formatDuration(window.end - window.start)}</span>`;
-      const match = meetupSpot(schedules, selectedDay, window.start, window.end);
-      if (match) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "secondary meetup-spot";
-        const when = match.minute === window.start ? "" : ` from ${formatMinutes(match.minute)}`;
-        button.textContent = `Meet at ${match.spot.name}${when} · ${match.status.freeSeats} seats free`;
-        button.addEventListener("click", () => showSpotAt(match.spot, match.status));
-        item.appendChild(button);
-      } else {
-        item.insertAdjacentHTML("beforeend", "<span>Every study spot is closed during this time.</span>");
-      }
-      list.appendChild(item);
-    }
-  }
-}
-
 function renderLeaderboard() {
-  // Rebuild the group picker, since groups can be made or removed.
-  const select = document.getElementById("leaderboard-group");
-  if (!groups.some((group) => group.id === leaderboardGroupId)) leaderboardGroupId = ALL_FRIENDS_OPTION;
-  select.innerHTML = `<option value="${ALL_FRIENDS_OPTION}">All friends</option>`;
-  for (const group of groups) {
-    const option = document.createElement("option");
-    option.value = group.id;
-    option.textContent = group.name;
-    select.appendChild(option);
-  }
-  select.value = leaderboardGroupId;
-
-  document.querySelectorAll("#ranking-buttons .chip").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.ranking === leaderboardRanking));
-  });
-  document.getElementById("ranking-explanation").textContent = RANKINGS[leaderboardRanking].explanation;
-
-  // Your row uses the walks you timed once you have them (speed from walks with
-  // a distance, on time from walks on the way to class), and sample numbers
-  // for whichever you don't have yet. Friends are sample data.
+  // Your row uses the walks you timed once you have any that look like real
+  // walks, and sample numbers until then. Friends are sample data.
   const speed = walkSpeedMph(walks);
-  const onTime = walkStats(walks);
-  const yourStats = {
-    mph: speed ? speed.mph : SAMPLE_WALK_STATS.you.mph,
-    ...(onTime.walks > 0 ? onTime : { walks: SAMPLE_WALK_STATS.you.walks, onTimeWalks: SAMPLE_WALK_STATS.you.onTimeWalks }),
-  };
-  const usesRealNumbers = leaderboardRanking === "fastest" ? speed !== null : onTime.walks > 0;
-  const realCount = leaderboardRanking === "fastest" ? speed?.walks : onTime.walks;
-  document.getElementById("leaderboard-note").textContent = usesRealNumbers
-    ? `Your row uses the ${realCount} walk${realCount === 1 ? "" : "s"} you timed with Start walk. Friends' stats are sample data.`
+  const yourStats = speed ? { mph: speed.mph, walks: speed.walks } : SAMPLE_WALK_STATS.you;
+  document.getElementById("leaderboard-note").textContent = speed
+    ? `Your row uses the ${speed.walks} walk${speed.walks === 1 ? "" : "s"} you timed with Start walk. Friends' stats are sample data.`
     : "Stats are sample data for now. Time your walks to class with Start walk and your row will use them.";
 
-  const group = groups.find((other) => other.id === leaderboardGroupId);
-  const friends = group ? group.memberIds.map(findFriend) : SAMPLE_FRIENDS;
   const people = [
     { id: "you", name: "You", color: "var(--accent)", stats: yourStats },
-    ...friends.map((friend) => ({ id: friend.id, name: friend.name, color: friend.color, stats: SAMPLE_WALK_STATS[friend.id] })),
+    ...SAMPLE_FRIENDS.map((friend) => ({ id: friend.id, name: friend.name, color: friend.color, stats: SAMPLE_WALK_STATS[friend.id] })),
   ];
-  const ranked = rankPeople(people, leaderboardRanking);
+  const ranked = rankWalkers(people);
   const best = ranked[0].score || 1;
 
   const list = document.getElementById("leaderboard-list");
@@ -1323,62 +1677,10 @@ function renderLeaderboard() {
     item.innerHTML =
       `<span class="place">${person.place}</span>` +
       `<span class="who"><span class="swatch" style="background:${person.color}"></span>${escapeHtml(person.name)}</span>` +
-      `<span class="value">${RANKINGS[leaderboardRanking].describe(person.stats)}</span>` +
+      `<span class="value">${describeSpeed(person.stats)}</span>` +
       `<span class="bar" style="width:${Math.round((person.score / best) * 100)}%;background:${person.color}"></span>`;
     list.appendChild(item);
   }
-}
-
-function setUpLeaderboard() {
-  const buttons = document.getElementById("ranking-buttons");
-  for (const [name, ranking] of Object.entries(RANKINGS)) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "chip";
-    button.dataset.ranking = name;
-    button.textContent = ranking.label;
-    button.addEventListener("click", () => {
-      leaderboardRanking = name;
-      renderLeaderboard();
-    });
-    buttons.appendChild(button);
-  }
-  document.getElementById("leaderboard-group").addEventListener("change", (event) => {
-    leaderboardGroupId = event.target.value;
-    renderLeaderboard();
-  });
-}
-
-function setUpGroupForm() {
-  const friendBoxes = document.getElementById("new-group-friends");
-  for (const friend of SAMPLE_FRIENDS) {
-    const label = document.createElement("label");
-    label.className = "day-checkbox";
-    label.innerHTML =
-      `<input type="checkbox" value="${friend.id}" />` +
-      `<span class="swatch" style="background:${friend.color}"></span>${escapeHtml(friend.name)}`;
-    friendBoxes.appendChild(label);
-  }
-
-  document.getElementById("new-group-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const error = document.getElementById("group-error");
-    const name = document.getElementById("new-group-name").value.trim();
-    const memberIds = [...friendBoxes.querySelectorAll("input:checked")].map((box) => box.value);
-    if (!name) {
-      error.textContent = "Give the group a name.";
-      return;
-    }
-    if (memberIds.length === 0) {
-      error.textContent = "Pick at least one friend.";
-      return;
-    }
-    error.textContent = "";
-    groups.push({ id: `group-${Date.now()}`, name, memberIds, shown: true });
-    saveGroups();
-    event.target.reset();
-    render();
-  });
 }
 
 function setUpSpotControls() {
@@ -1400,8 +1702,12 @@ function setUpSpotControls() {
     setSpotTimeToNow();
     renderSpots();
   });
-  document.getElementById("show-spots").addEventListener("change", renderSpots);
-  document.getElementById("show-dining").addEventListener("change", renderDiningHalls);
+  const predictedButton = document.getElementById("show-predicted");
+  predictedButton.addEventListener("click", () => {
+    showPredicted = !showPredicted;
+    predictedButton.setAttribute("aria-pressed", String(showPredicted));
+    renderSpots();
+  });
   document.querySelectorAll(".spot-filters .chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       const name = chip.dataset.filter;
@@ -1421,7 +1727,6 @@ const VIEWS = {
   map: { tab: "map-tab", parts: ["spot-bar", "map"] },
   list: { tab: "list-tab", parts: ["spot-bar", "map"] },
   week: { tab: "week-tab", parts: ["block-form-details", "schedule-share-details", "shared-schedule-area", "week"] },
-  groups: { tab: "groups-tab", parts: ["groups-view"] },
   leaderboard: { tab: "leaderboard-tab", parts: ["leaderboard-view"] },
 };
 
@@ -1450,8 +1755,6 @@ function render() {
   renderWeek();
   renderRoutes();
   renderSpots();
-  renderGroups();
-  renderMeetups();
   renderLeaderboard();
 }
 
@@ -1806,9 +2109,9 @@ async function sendLink({ hash, title, what, showMessage }) {
 
 // Makes a link with your added spots and edits.
 async function shareMySpots() {
-  const mine = { addedSpots, editedHours, editedFullness };
+  const mine = { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails };
   if (!hasSomethingToShare(mine)) {
-    showShareMessage("Nothing to share yet: add a spot, or edit a spot's hours or how full it is.", true);
+    showShareMessage("Nothing to share yet: add a spot, edit a spot's hours or how full it is, or report how full it is.", true);
     return;
   }
   await sendLink({ hash: encodeShare(mine), title: "My Class Routes study spots", what: describeShare(mine), showMessage: showShareMessage });
@@ -1930,25 +2233,30 @@ function offerSharedSpots() {
   }
   if (!shared) return;
   const newSpotCount = newSharedSpots(addedSpots, shared.addedSpots, metersBetween).length;
-  const text = `Someone shared ${describeShare(shared, newSpotCount)} with you. Import adds the spots that aren't on your map yet; shared hours and "how full" replace yours for those spots.`;
+  const text = `Someone shared ${describeShare(shared, newSpotCount)} with you. Import adds the spots that aren't on your map yet and their reports; shared hours and "how full" replace yours for those spots.`;
   showLinkBanner(text, "Import", () => {
-    const { merged, summary } = mergeShared({ addedSpots, editedHours, editedFullness }, shared, metersBetween);
-    ({ addedSpots, editedHours, editedFullness } = merged);
+    const mine = { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails };
+    const { merged, summary } = mergeShared(mine, shared, metersBetween);
+    ({ addedSpots, editedHours, editedFullness, spotReports } = merged);
+    editedDetails = merged.spotDetails;
+    saveToStorage(SPOT_DETAILS_STORAGE_KEY, editedDetails);
+    applySpotDetails(editedDetails);
     saveAddedSpots();
     saveSpotHours();
     saveSpotFullness();
+    saveToStorage(SPOT_REPORTS_STORAGE_KEY, spotReports);
     applySpotHours(editedHours);
     applySpotFullness(editedFullness);
     renderSpots();
-    renderMeetups();
     const parts = [];
     if (summary.added) parts.push(`added ${summary.added} spot${summary.added === 1 ? "" : "s"}`);
     if (summary.alreadyOnMap) {
       parts.push(`skipped ${summary.alreadyOnMap} already on your map`);
     }
     if (summary.edited) parts.push(`took the edits for ${summary.edited} spot${summary.edited === 1 ? "" : "s"}`);
+    if (summary.reports) parts.push(`added ${summary.reports} report${summary.reports === 1 ? "" : "s"}`);
     showShareMessage(
-      summary.added === 0 && summary.edited === 0
+      summary.added === 0 && summary.edited === 0 && summary.reports === 0
         ? "Nothing new to import: every shared spot is already on your map."
         : `Imported: ${parts.join(", ")}.`,
     );
@@ -2006,13 +2314,14 @@ setUpForm();
 setUpSpotControls();
 setUpAddSpotForm();
 setUpSpotEditing();
-setUpGroupForm();
-setUpLeaderboard();
 setUpThemeToggle();
 setUpPanelSections();
 setUpBlockForm();
 document.getElementById("share-spots").addEventListener("click", shareMySpots);
 setUpBusRoutes();
+setUpTravelMode();
+setUpTripControl();
+setUpStartingPoint();
 document.getElementById("schedule-share-form").addEventListener("submit", (event) => {
   event.preventDefault();
   shareMySchedule(document.getElementById("schedule-share-name").value);

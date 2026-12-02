@@ -78,13 +78,6 @@ function parseWalks(json) {
   );
 }
 
-// Your leaderboard numbers from your saved walks. Only walks timed on the way
-// to class (onTime is true or false) count.
-function walkStats(walks) {
-  const counted = walks.filter((walk) => walk.onTime !== null);
-  return { walks: counted.length, onTimeWalks: counted.filter((walk) => walk.onTime).length };
-}
-
 // ---- Walking speed ----
 
 const METERS_PER_SECOND_TO_MPH = 2.23694;
@@ -118,6 +111,38 @@ function walkSpeedMph(walks) {
     counted += 1;
   }
   return counted === 0 ? null : { mph: (meters / seconds) * METERS_PER_SECOND_TO_MPH, walks: counted };
+}
+
+// ---- Your pace for walking times ----
+
+// The standard pace used until you've timed enough walks (about 3 mph).
+const STANDARD_WALKING_METERS_PER_SECOND = 1.35;
+// One or two walks could be an unusual day, so your own pace waits for three.
+const MIN_PACE_WALKS = 3;
+
+// The walking pace for estimates: yours from walks you timed once there are
+// MIN_PACE_WALKS that look like real walks, otherwise the standard pace.
+// Returns { metersPerSecond, mph, walks (counted so far), isYours }.
+function walkingPace(walks) {
+  const speed = walkSpeedMph(walks);
+  const counted = speed ? speed.walks : 0;
+  if (counted < MIN_PACE_WALKS) {
+    return {
+      metersPerSecond: STANDARD_WALKING_METERS_PER_SECOND,
+      mph: STANDARD_WALKING_METERS_PER_SECOND * METERS_PER_SECOND_TO_MPH,
+      walks: counted,
+      isYours: false,
+    };
+  }
+  return { metersPerSecond: speed.mph / METERS_PER_SECOND_TO_MPH, mph: speed.mph, walks: counted, isYours: true };
+}
+
+// "Using your pace: 3.4 mph from 5 timed walks." or how many more walks it needs.
+function describePace(pace) {
+  const mph = pace.mph.toFixed(1);
+  if (pace.isYours) return `Using your pace: ${mph} mph from ${pace.walks} timed walks.`;
+  const left = MIN_PACE_WALKS - pace.walks;
+  return `Using a standard ${mph} mph pace. Time ${left} more walk${left === 1 ? "" : "s"} with Start walk to use your own.`;
 }
 
 function compareWalk(predictedMinutes, actualSeconds) {

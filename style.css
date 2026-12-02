@@ -135,7 +135,7 @@ main {
 
 .map,
 .week,
-.groups-view {
+.leaderboard-view {
   height: 75vh;
   min-height: 360px;
 }
@@ -187,6 +187,154 @@ main {
 .leg-list .warning {
   color: var(--danger);
   font-weight: 600;
+}
+
+/* Walk / Bike switch */
+
+.travel-mode {
+  margin: 4px 0 8px;
+}
+
+/* Time between two points: the panel under the add-spot panel, and its A / B pins */
+
+/* The button above the map stays lit while its panel is open. */
+#trip-toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* About half the area of the add-spot panel (Miguel asked for it half the
+   size), so more of the trip shows: narrower, smaller text, tighter spacing. */
+.add-spot-control.trip-control {
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.add-spot-form.trip-panel {
+  width: min(210px, calc(100vw - 90px));
+  gap: 4px;
+  padding: 6px 8px 8px;
+}
+
+.trip-panel button,
+.trip-panel .chip {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+}
+
+.trip-panel button.close-x {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 1.1rem;
+}
+
+.trip-panel .travel-mode {
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.trip-panel p {
+  margin: 0;
+}
+
+.add-spot-head > span {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.trip-panel button.trip-details {
+  min-height: 24px;
+  padding: 0 8px;
+}
+
+/* "Details" closed: only the total time and the Walk / Bike switch. */
+.trip-collapsed .trip-form label,
+.trip-collapsed #trip-find,
+.trip-collapsed .trip-step,
+.trip-collapsed .trip-result p:not(:first-child),
+.trip-unset .travel-mode {
+  display: none;
+}
+
+.trip-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trip-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.trip-form input {
+  min-height: 30px;
+  padding: 4px 6px;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+/* Find times, with the Walk / Bike switch beside it once a trip is found. */
+.trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.trip-panel .trip-actions .travel-mode {
+  margin: 0;
+}
+
+.trip-form .status,
+.trip-form .form-error {
+  margin: 0;
+}
+
+.trip-form .status:empty,
+.trip-form .form-error:empty {
+  display: none;
+}
+
+.trip-step {
+  font-weight: 600;
+}
+
+.trip-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trip-result small,
+.trip-result em {
+  color: var(--muted);
+}
+
+.trip-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #7c3aed;
+  color: #ffffff;
+  font: 700 0.85rem/1 system-ui, sans-serif;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.pace-note {
+  margin-top: 0;
+  font-size: 0.88rem;
+}
+
+.leg-list .leg-note {
+  font-style: italic;
 }
 
 .walk-timer {
@@ -731,7 +879,7 @@ button.close-x {
   background: var(--panel);
 }
 
-.groups-view {
+.leaderboard-view {
   overflow-y: auto;
   padding: 0 16px 16px;
   background: var(--panel);
@@ -986,15 +1134,6 @@ button.danger {
 
 /* Leaderboard */
 
-.leaderboard-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 320px;
-  margin-top: 12px;
-  font-size: 0.9rem;
-}
-
 .leaderboard-list {
   list-style: none;
   padding: 0;
@@ -1038,66 +1177,6 @@ button.danger {
   grid-column: 2 / -1;
   height: 5px;
   border-radius: 3px;
-}
-
-/* Friend groups */
-
-.group-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.group-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.group-list .empty {
-  color: var(--muted);
-}
-
-.group-toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.group-toggle input {
-  min-height: auto;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-}
-
-.group-toggle > span {
-  display: flex;
-  flex-direction: column;
-}
-
-.members {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.members .swatch,
-.day-checkbox .swatch {
-  display: inline-block;
-}
-
-.meetup-spot {
-  margin-top: 6px;
-  text-align: left;
-  min-height: 36px;
 }
 
 .leg-list .empty {
@@ -1147,7 +1226,7 @@ button.danger {
 
   .map,
   .week,
-  .groups-view {
+  .leaderboard-view {
     flex: 1;
     height: auto;
   }
@@ -1191,7 +1270,7 @@ button.danger {
 
   .map,
   .week,
-  .groups-view {
+  .leaderboard-view {
     flex: 1;
     height: auto;
     min-height: 0;
@@ -1280,4 +1359,95 @@ button.danger {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+
+/* Predicted view: the button above the map is lit while it's on, and spot
+   popups say what the prediction is based on. */
+.predicted-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.prediction-note {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* "Get around by" dropdown above the map (Walk or Bike). */
+.travel-select select {
+  min-height: 36px;
+  padding: 4px 8px;
+}
+
+/* A study spot's Details: bathrooms, seats and outlets, then boxes to edit them. */
+.spot-details {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 6px;
+}
+
+.spot-details li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.details-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.details-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+}
+
+.details-row input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Starting point: the line above the walks, its 🏠 marker, and picking it on the map. */
+.start-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.start-row .status {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.start-marker {
+  font-size: 22px;
+  line-height: 30px;
+  text-align: center;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+.start-banner {
+  font: 600 0.95rem/1.4 system-ui, sans-serif;
+  color: var(--text);
+}
+
+.start-banner[hidden] {
+  display: none;
+}
+
+.map.picking-start {
+  cursor: crosshair;
+}
+
+/* While picking, taps on study spots and routes reach the map. */
+.map.picking-start .leaflet-interactive {
+  pointer-events: none;
 }
