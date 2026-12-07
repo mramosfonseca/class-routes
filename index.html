@@ -8,8 +8,8 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
     />
-    <link rel="stylesheet" href="style.css?v=750ac20" />
-    <script src="theme.js?v=750ac20"></script>
+    <link rel="stylesheet" href="style.css?v=578943d" />
+    <script src="theme.js?v=578943d"></script>
   </head>
   <body>
     <header>
@@ -95,15 +95,6 @@
           <ol id="spot-list" class="spot-list"></ol>
         </details>
 
-        <details class="panel-section" data-section="bus" open>
-          <summary><h2>Bus routes</h2></summary>
-          <p id="bus-note" class="status"></p>
-          <div class="spot-filters" role="group" aria-label="Quick picks">
-            <button id="bus-campus" type="button" class="chip">Campus routes</button>
-            <button id="bus-none" type="button" class="chip">None</button>
-          </div>
-          <ul id="bus-route-list" class="bus-route-list" aria-label="Routes to show on the map"></ul>
-        </details>
 
         <details class="panel-section" data-section="added-spots" open>
           <summary><h2>Spots you added</h2></summary>
@@ -137,9 +128,10 @@
               <option value="bike">🚲 Bike</option>
             </select>
           </label>
-          <label class="spot-toggle">
-            <input id="show-bus" type="checkbox" checked />
-            Bus routes
+          <label class="spot-toggle" title="Bike paths and lanes from OpenStreetMap: solid lines are paths away from traffic, dashed lines are lanes on a street">
+            <input id="show-bike-paths" type="checkbox" />
+            🚲 Bike paths
+            <span id="bike-paths-hint" class="bike-paths-hint" hidden>(zoom in to see)</span>
           </label>
           <button id="trip-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="trip-panel">
             ⏱ Time between two points
@@ -280,21 +272,21 @@
       </dialog>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="buildings.js?v=750ac20"></script>
-    <script src="walk-timer.js?v=750ac20"></script>
-    <script src="study-spots.js?v=750ac20"></script>
-    <script src="added-spots.js?v=750ac20"></script>
-    <script src="friends.js?v=750ac20"></script>
-    <script src="leaderboard.js?v=750ac20"></script>
-    <script src="custom-blocks.js?v=750ac20"></script>
-    <script src="dining-halls.js?v=750ac20"></script>
-    <script src="week-view.js?v=750ac20"></script>
-    <script src="spot-reports.js?v=750ac20"></script>
-    <script src="spot-details.js?v=750ac20"></script>
-    <script src="share-links.js?v=750ac20"></script>
-    <script src="mtd-routes.js?v=750ac20"></script>
-    <script src="bus-routes.js?v=750ac20"></script>
-    <script src="trip-planner.js?v=750ac20"></script>
-    <script src="app.js?v=750ac20"></script>
+    <script src="buildings.js?v=578943d"></script>
+    <script src="walk-timer.js?v=578943d"></script>
+    <script src="study-spots.js?v=578943d"></script>
+    <script src="added-spots.js?v=578943d"></script>
+    <script src="friends.js?v=578943d"></script>
+    <script src="leaderboard.js?v=578943d"></script>
+    <script src="custom-blocks.js?v=578943d"></script>
+    <script src="dining-halls.js?v=578943d"></script>
+    <script src="week-view.js?v=578943d"></script>
+    <script src="spot-reports.js?v=578943d"></script>
+    <script src="spot-details.js?v=578943d"></script>
+    <script src="share-links.js?v=578943d"></script>
+    <script src="trip-planner.js?v=578943d"></script>
+    <script src="bike-paths.js?v=578943d"></script>
+    <script src="bike-map.js?v=578943d"></script>
+    <script src="app.js?v=578943d"></script>
   </body>
 </html>

@@ -13,21 +13,21 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=750ac20"></script>
-    <script src="study-spots.js?v=750ac20"></script>
-    <script src="added-spots.js?v=750ac20"></script>
-    <script src="buildings.js?v=750ac20"></script>
-    <script src="friends.js?v=750ac20"></script>
-    <script src="leaderboard.js?v=750ac20"></script>
-    <script src="custom-blocks.js?v=750ac20"></script>
-    <script src="dining-halls.js?v=750ac20"></script>
-    <script src="week-view.js?v=750ac20"></script>
-    <script src="spot-reports.js?v=750ac20"></script>
-    <script src="spot-details.js?v=750ac20"></script>
-    <script src="share-links.js?v=750ac20"></script>
-    <script src="mtd-routes.js?v=750ac20"></script>
-    <script src="bus-routes.js?v=750ac20"></script>
-    <script src="trip-planner.js?v=750ac20"></script>
+    <script src="walk-timer.js?v=578943d"></script>
+    <script src="study-spots.js?v=578943d"></script>
+    <script src="added-spots.js?v=578943d"></script>
+    <script src="buildings.js?v=578943d"></script>
+    <script src="friends.js?v=578943d"></script>
+    <script src="leaderboard.js?v=578943d"></script>
+    <script src="custom-blocks.js?v=578943d"></script>
+    <script src="dining-halls.js?v=578943d"></script>
+    <script src="week-view.js?v=578943d"></script>
+    <script src="spot-reports.js?v=578943d"></script>
+    <script src="spot-details.js?v=578943d"></script>
+    <script src="share-links.js?v=578943d"></script>
+    <script src="trip-planner.js?v=578943d"></script>
+    <script src="bike-paths.js?v=578943d"></script>
+    <script src="bike-map.js?v=578943d"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -638,81 +638,30 @@
         assertEqual(decodeSchedule(noName, knownBuilding, sent).name, "A friend");
       });
 
-      test("route lines unpack from the compact format", () => {
-        // Google's documented example for the encoded polyline format.
-        const points = decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
-        assertEqual(JSON.stringify(points), "[[38.5,-120.2],[40.7,-120.95],[43.252,-126.453]]");
-        assertEqual(decodePolyline("").length, 0);
+      test("bike path points unpack from first point plus changes", () => {
+        // 40.10000,-88.22000, then 0.00010 north, then 0.00020 east.
+        const points = unpackBikePoints([4010000, -8822000, 10, 0, 0, 20]);
+        assertEqual(JSON.stringify(points), "[[40.1,-88.22],[40.1001,-88.22],[40.1001,-88.2198]]");
+        assertEqual(unpackBikePoints([]).length, 0);
       });
 
-      test("MTD's routes are all there, in their colors, and their lines run through Champaign-Urbana", () => {
-        assertEqual(MTD_ROUTES.length > 30, true);
-        const illini = MTD_ROUTES.find((route) => route.id === "22-illini");
-        assertEqual(`${illini.number} ${illini.name} ${illini.color}`, "22 Illini #5a1d5a");
-        for (const route of MTD_ROUTES) {
-          assertEqual(/^#[0-9a-f]{6}$/.test(route.color), true);
-          assertEqual(route.lines.length > 0, true);
-          for (const [lat, lng] of decodePolyline(route.lines[0])) {
-            assertEqual(lat > 39.9 && lat < 40.3 && lng > -88.45 && lng < -88.05, true);
+      test("bike paths show only when the switch is on and the map is zoomed in", () => {
+        assertEqual(bikePathsVisible(true, BIKE_PATHS_MIN_ZOOM), true);
+        assertEqual(bikePathsVisible(true, BIKE_PATHS_MIN_ZOOM - 1), false); // too zoomed out
+        assertEqual(bikePathsVisible(false, 18), false); // switch off
+      });
+
+      test("the campus bike paths are all paths or lanes on campus", () => {
+        assertEqual(BIKE_PATHS.length > 100, true);
+        assertEqual(BIKE_PATHS.some(([kind]) => kind === "path") && BIKE_PATHS.some(([kind]) => kind === "lane"), true);
+        for (const [kind, packed] of BIKE_PATHS) {
+          assertEqual(kind in BIKE_PATH_STYLES, true);
+          const points = unpackBikePoints(packed);
+          assertEqual(points.length >= 2, true);
+          for (const [lat, lng] of points) {
+            assertEqual(lat > 40.05 && lat < 40.16 && lng > -88.3 && lng < -88.15, true);
           }
-          assertEqual(route.stops.every((stopId) => MTD_STOPS[stopId]), true);
         }
-      });
-
-      test("a stop lists the routes that serve it", () => {
-        const routes = [
-          { id: "a", stops: ["S1", "S2"] },
-          { id: "b", stops: ["S2"] },
-        ];
-        const index = routesByStop(routes);
-        assertEqual(index.S1.map((route) => route.id).join(","), "a");
-        assertEqual(index.S2.map((route) => route.id).join(","), "a,b");
-      });
-
-      test("route picks start with the campus routes and drop routes that no longer exist", () => {
-        const routes = [{ id: "12-teal" }, { id: "13-silver" }, { id: "22-illini" }, { id: "5-green" }];
-        assertEqual(parseBusRoutePicks(null, routes).join(","), "12-teal,13-silver,22-illini");
-        assertEqual(parseBusRoutePicks('["5-green","99-gone"]', routes).join(","), "5-green");
-        assertEqual(parseBusRoutePicks("[]", routes).length, 0); // you turned them all off
-        assertEqual(formatFeedDate("20261219"), "Dec 19, 2026");
-      });
-
-      // A tiny timetable: day 0 is Mon Nov 30, 2026. Pattern 0 runs weekdays
-      // (days 0-4), pattern 1 runs only Saturday (day 5).
-      const tinyTimetable = {
-        validFrom: "20261130",
-        validTo: "20261206",
-        patterns: [[0, 1, 1, 1, 1], [5]],
-        routes: ["12-teal", "22-illini"],
-        stops: {
-          QUAD: [
-            [0, 0, 540, 10, 10, 10], // 12 Teal weekdays: 9:00, 9:10, 9:20, 9:30
-            [1, 0, 545, 30], // 22 Illini weekdays: 9:05, 9:35
-            [1, 0, 1500], // 22 Illini late night: 25:00, which is 1:00 AM the next day
-            [0, 1, 600], // 12 Teal Saturday: 10:00
-          ],
-        },
-      };
-
-      test("the next scheduled buses at a stop, soonest route first, three times each", () => {
-        const next = nextDepartures(tinyTimetable, "QUAD", "2026-11-30", 9 * 60 + 3);
-        assertEqual(JSON.stringify(next), '[{"routeId":"22-illini","minutes":[545,575,1500]},{"routeId":"12-teal","minutes":[550,560,570]}]');
-      });
-
-      test("after midnight, the previous day's late buses still count", () => {
-        // At 12:30 AM Tuesday, Monday's 1:00 AM trip (listed as 25:00) is next.
-        const next = nextDepartures(tinyTimetable, "QUAD", "2026-12-01", 30);
-        assertEqual(next[0].routeId, "22-illini");
-        assertEqual(next[0].minutes[0], 60);
-      });
-
-      test("weekend patterns, stops with no buses, and dates outside the timetable", () => {
-        assertEqual(JSON.stringify(nextDepartures(tinyTimetable, "QUAD", "2026-12-05", 8 * 60)), '[{"routeId":"12-teal","minutes":[600]}]');
-        assertEqual(nextDepartures(tinyTimetable, "QUAD", "2026-12-06", 8 * 60).length, 0); // Sunday: no service
-        assertEqual(nextDepartures(tinyTimetable, "NOWHERE", "2026-11-30", 8 * 60).length, 0);
-        assertEqual(nextDepartures(tinyTimetable, "QUAD", "2026-12-20", 8 * 60), null); // after the timetable ends
-        assertEqual(previousDate("2026-12-01"), "2026-11-30");
-        assertEqual(daysBetween("20261130", "2026-12-06"), 6);
       });
 
       test("typing a place the app knows finds it without an address search", () => {

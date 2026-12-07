@@ -5,7 +5,6 @@ const SPOT_FULLNESS_STORAGE_KEY = "class-routes.spot-fullness";
 const SPOT_DETAILS_STORAGE_KEY = "class-routes.spot-details";
 const FOLDED_SECTIONS_STORAGE_KEY = "class-routes.folded-sections";
 const WALKS_STORAGE_KEY = "class-routes.walks";
-const BUS_PICKS_STORAGE_KEY = "class-routes.bus-routes";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
 const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
 const STARTING_POINT_STORAGE_KEY = "class-routes.starting-point";
@@ -37,11 +36,11 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors",
 }).addTo(map);
-// Bus routes go first so walking routes and study spots are drawn on top of them.
-// Stops use the faster canvas drawing, since there can be hundreds.
-const busLayer = L.layerGroup().addTo(map);
-const busStopLayer = L.layerGroup().addTo(map);
-const busStopRenderer = L.canvas({ padding: 0.5 });
+// Bike paths get their own pane (drawing level) under the usual one, so walking
+// routes and study spots always stay on top of them, even though the lines are
+// drawn later, when the switch is turned on. Leaflet's usual pane is at 400.
+map.createPane("bike-paths").style.zIndex = 350;
+const bikePathLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 // The "Time between two points" trip, kept apart so redrawing class walks doesn't erase it.
 const tripLayer = L.layerGroup().addTo(map);
@@ -70,12 +69,7 @@ let showPredicted = false;
 let blocks = loadSaved(BLOCKS_STORAGE_KEY, parseBlocks);
 // Walks you timed with Start walk, oldest first.
 let walks = loadSaved(WALKS_STORAGE_KEY, parseWalks);
-// The MTD routes you picked to show on the map (ids from mtd-routes.js).
-let busPicks = loadSaved(BUS_PICKS_STORAGE_KEY, (json) => parseBusRoutePicks(json, MTD_ROUTES));
-const BUS_ROUTES_BY_STOP = routesByStop(MTD_ROUTES);
-const BUS_ATTRIBUTION = "Bus data provided by CUMTD";
-// How the Walks section gets you between classes ("walk" or "bike"), and the
-// extra minutes added to bus trips for traffic and full buses.
+// How the Walks section gets you between classes ("walk" or "bike").
 let travelMode = loadSaved(TRAVEL_MODE_STORAGE_KEY, parseTravelMode);
 let editingBlockId = null;
 // The name and color of a spot waiting for a map click to place it.
@@ -215,8 +209,8 @@ function classesOn(day) {
     .sort((a, b) => a.time.localeCompare(b.time));
 }
 
-// Walking routes already found, by building pair, so switching between Walk and
-// Bus or moving the buffer slider doesn't ask the routing service again.
+// Walking and biking routes already found, by building pair, so switching
+// between Walk and Bike doesn't ask the routing service again.
 const routeCache = new Map();
 function cachedRoute(from, to, profile = "foot") {
   const key = `${profile}:${from.id}>${to.id}`;
@@ -546,10 +540,40 @@ function setUpTravelMode() {
     showMode();
     renderRoutes();
     renderTrip();
+    if (mode === "bike") showBikePaths(true);
   }
   buttons.forEach((button) => button.addEventListener("click", () => chooseMode(button.dataset.mode)));
   dropdown.addEventListener("change", () => chooseMode(parseTravelMode(JSON.stringify(dropdown.value))));
   showMode();
+}
+
+// ---- Bike paths (see bike-map.js and bike-paths.js) ----
+
+// The lines, unpacked from bike-paths.js the first time they're drawn.
+let bikePathLines = null;
+
+function renderBikePaths() {
+  const switchOn = document.getElementById("show-bike-paths").checked;
+  const visible = bikePathsVisible(switchOn, map.getZoom());
+  document.getElementById("bike-paths-hint").hidden = !switchOn || visible;
+  bikePathLayer.clearLayers();
+  if (!visible) return;
+  bikePathLines ??= BIKE_PATHS.map(([kind, packed]) => ({ kind, points: unpackBikePoints(packed) }));
+  for (const { kind, points } of bikePathLines) {
+    L.polyline(points, { ...BIKE_PATH_STYLES[kind], pane: "bike-paths" }).addTo(bikePathLayer);
+  }
+}
+
+function showBikePaths(on) {
+  document.getElementById("show-bike-paths").checked = on;
+  renderBikePaths();
+}
+
+// The switch starts on when you get around by bike; choosing Bike turns it on.
+function setUpBikePaths() {
+  document.getElementById("show-bike-paths").addEventListener("change", renderBikePaths);
+  map.on("zoomend", renderBikePaths);
+  showBikePaths(travelMode === "bike");
 }
 
 // ---- Starting point ----
@@ -1904,180 +1928,6 @@ function setUpBlockForm() {
   });
 }
 
-// ---- MTD bus routes (see bus-routes.js and mtd-routes.js) ----
-
-// Each route's lines, unpacked the first time they're drawn.
-const busLineCache = new Map();
-function busRouteLines(route) {
-  if (!busLineCache.has(route.id)) busLineCache.set(route.id, route.lines.map(decodePolyline));
-  return busLineCache.get(route.id);
-}
-
-function busRouteLabel(route) {
-  return `${route.number} ${route.name}`;
-}
-
-function busLayerShown() {
-  return document.getElementById("show-bus").checked;
-}
-
-// Draws the picked routes' lines, each in its MTD color over a thin outline so
-// light colors (Silver) and dark ones (Raven) both stand out on the map.
-// Whether the "Bus data provided by CUMTD" credit is on the map. Leaflet counts
-// every time a credit is added, so it's only added or removed when this changes.
-let busCreditShown = false;
-
-function renderBusRoutes() {
-  busLayer.clearLayers();
-  const shown = busLayerShown() && busPicks.length > 0;
-  if (shown !== busCreditShown) {
-    if (shown) map.attributionControl.addAttribution(BUS_ATTRIBUTION);
-    else map.attributionControl.removeAttribution(BUS_ATTRIBUTION);
-    busCreditShown = shown;
-  }
-  if (shown) {
-    for (const route of MTD_ROUTES.filter((other) => busPicks.includes(other.id))) {
-      for (const line of busRouteLines(route)) {
-        L.polyline(line, { color: "#ffffff", weight: 7, opacity: 0.6, interactive: false }).addTo(busLayer);
-        L.polyline(line, { color: route.color, weight: 4, opacity: 0.9 })
-          .bindTooltip(escapeHtml(busRouteLabel(route)), { sticky: true })
-          .addTo(busLayer);
-      }
-    }
-  }
-  renderBusStops();
-}
-
-// The picked routes' stops, only when zoomed in close enough to tell them apart.
-function renderBusStops() {
-  busStopLayer.clearLayers();
-  if (!busLayerShown() || busPicks.length === 0 || map.getZoom() < BUS_STOPS_MIN_ZOOM) return;
-  const stopIds = new Set(MTD_ROUTES.filter((route) => busPicks.includes(route.id)).flatMap((route) => route.stops));
-  for (const stopId of stopIds) {
-    const [, lat, lng] = MTD_STOPS[stopId];
-    const marker = L.circleMarker([lat, lng], {
-      renderer: busStopRenderer,
-      radius: 5,
-      color: "#1e293b",
-      weight: 2,
-      fillColor: "#ffffff",
-      fillOpacity: 1,
-    })
-      .bindPopup(busStopPopup(stopId, "<p class=\"bus-times-note\">Loading scheduled buses…</p>"))
-      .addTo(busStopLayer);
-    // The timetable is only downloaded when someone opens a stop.
-    marker.on("popupopen", () => showScheduledBuses(marker, stopId));
-  }
-}
-
-function busChip(route, text = busRouteLabel(route)) {
-  return `<span class="bus-chip" style="background:${route.color};color:${route.textColor}">${escapeHtml(text)}</span>`;
-}
-
-function busStopPopup(stopId, timesHtml) {
-  const [name] = MTD_STOPS[stopId];
-  const routes = BUS_ROUTES_BY_STOP[stopId].map((route) => busChip(route)).join(" ");
-  return (
-    `<strong>${escapeHtml(name)}</strong><br><small>Bus stop · routes:</small><div class="bus-chips">${routes}</div>` +
-    `<div class="bus-times">${timesHtml}</div>`
-  );
-}
-
-// The timetable (mtd-times.json, about 100 KB to download), fetched once.
-let busTimetablePromise = null;
-function loadBusTimetable() {
-  busTimetablePromise ??= fetch("mtd-times.json").then((response) => {
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json();
-  });
-  // If it fails (say, the phone is offline), the next stop opened tries again.
-  busTimetablePromise.catch(() => {
-    busTimetablePromise = null;
-  });
-  return busTimetablePromise;
-}
-
-// The day and time set above the map, as a date ("YYYY-MM-DD") in this week and
-// minutes after midnight.
-function mapDateAndMinute() {
-  const [hours, minutes] = document.getElementById("spot-time").value.split(":").map(Number);
-  return { date: dateInWeekOf(new Date(), selectedDay), minute: hours * 60 + minutes };
-}
-
-// Fills a stop's popup with its next scheduled buses for the map's day and time.
-async function showScheduledBuses(marker, stopId) {
-  let timesHtml;
-  try {
-    const timetable = await loadBusTimetable();
-    const { date, minute } = mapDateAndMinute();
-    const next = nextDepartures(timetable, stopId, date, minute);
-    const when = `${DAY_SHORT[selectedDay]} ${formatMinutes(minute)}`;
-    if (next === null) {
-      timesHtml = `<p class="bus-times-note">No schedule for that day: MTD's timetable covers ${formatFeedDate(timetable.validFrom)} to ${formatFeedDate(timetable.validTo)}.</p>`;
-    } else if (next.length === 0) {
-      timesHtml = `<p class="bus-times-note">No more scheduled buses here on ${DAY_LONG[selectedDay]} after ${formatMinutes(minute)}.</p>`;
-    } else {
-      const rows = next
-        .map(({ routeId, minutes }) => {
-          const route = MTD_ROUTES.find((other) => other.id === routeId);
-          return `<li>${busChip(route, route.number)} ${minutes.map(formatMinutes).join(", ")}</li>`;
-        })
-        .join("");
-      timesHtml = `<p class="bus-times-note">Scheduled from ${when}:</p><ul class="bus-times-list">${rows}</ul>`;
-    }
-  } catch {
-    timesHtml = "<p class=\"bus-times-note\">Couldn't load the bus schedule. Check your connection and open the stop again.</p>";
-  }
-  if (marker.isPopupOpen()) marker.setPopupContent(busStopPopup(stopId, timesHtml));
-}
-
-function saveBusPicks() {
-  saveToStorage(BUS_PICKS_STORAGE_KEY, busPicks);
-}
-
-// The list of routes with a checkbox each, in the side panel.
-function renderBusRoutePicker() {
-  const list = document.getElementById("bus-route-list");
-  list.innerHTML = "";
-  for (const route of MTD_ROUTES) {
-    const item = document.createElement("li");
-    item.innerHTML =
-      `<label><input type="checkbox" value="${route.id}"${busPicks.includes(route.id) ? " checked" : ""} />` +
-      `<span class="bus-chip" style="background:${route.color};color:${route.textColor}">${escapeHtml(route.number)}</span>` +
-      `${escapeHtml(route.name)}</label>`;
-    list.appendChild(item);
-  }
-  const zoomHint = `Stops appear when you zoom in.`;
-  document.getElementById("bus-note").textContent =
-    `${busPicks.length} of ${MTD_ROUTES.length} routes shown. ${zoomHint} Data provided by CUMTD, ` +
-    `for MTD's schedule through ${formatFeedDate(MTD_FEED.validTo)}.`;
-}
-
-function setBusPicks(ids) {
-  busPicks = ids;
-  saveBusPicks();
-  renderBusRoutePicker();
-  renderBusRoutes();
-}
-
-function setUpBusRoutes() {
-  document.getElementById("bus-route-list").addEventListener("change", (event) => {
-    const box = event.target;
-    if (!box.matches('input[type="checkbox"]')) return;
-    // Keep the picks in MTD's route order.
-    const picked = new Set(box.checked ? [...busPicks, box.value] : busPicks.filter((id) => id !== box.value));
-    setBusPicks(MTD_ROUTES.map((route) => route.id).filter((id) => picked.has(id)));
-  });
-  document.getElementById("bus-campus").addEventListener("click", () =>
-    setBusPicks(DEFAULT_BUS_ROUTE_IDS.filter((id) => MTD_ROUTES.some((route) => route.id === id))),
-  );
-  document.getElementById("bus-none").addEventListener("click", () => setBusPicks([]));
-  document.getElementById("show-bus").addEventListener("change", renderBusRoutes);
-  map.on("zoomend", renderBusStops);
-  renderBusRoutePicker();
-  renderBusRoutes();
-}
-
 // ---- Share links (see share-links.js) ----
 
 function showShareMessage(text, isError = false) {
@@ -2318,8 +2168,8 @@ setUpThemeToggle();
 setUpPanelSections();
 setUpBlockForm();
 document.getElementById("share-spots").addEventListener("click", shareMySpots);
-setUpBusRoutes();
 setUpTravelMode();
+setUpBikePaths();
 setUpTripControl();
 setUpStartingPoint();
 document.getElementById("schedule-share-form").addEventListener("submit", (event) => {
