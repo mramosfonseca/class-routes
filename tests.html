@@ -13,22 +13,22 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=e9950e7"></script>
-    <script src="study-spots.js?v=e9950e7"></script>
-    <script src="added-spots.js?v=e9950e7"></script>
-    <script src="buildings.js?v=e9950e7"></script>
-    <script src="friends.js?v=e9950e7"></script>
-    <script src="leaderboard.js?v=e9950e7"></script>
-    <script src="custom-blocks.js?v=e9950e7"></script>
-    <script src="dining-halls.js?v=e9950e7"></script>
-    <script src="week-view.js?v=e9950e7"></script>
-    <script src="spot-reports.js?v=e9950e7"></script>
-    <script src="spot-details.js?v=e9950e7"></script>
-    <script src="share-links.js?v=e9950e7"></script>
-    <script src="trip-planner.js?v=e9950e7"></script>
-    <script src="bike-rides.js?v=e9950e7"></script>
-    <script src="bike-paths.js?v=e9950e7"></script>
-    <script src="bike-map.js?v=e9950e7"></script>
+    <script src="walk-timer.js?v=5e316aa"></script>
+    <script src="study-spots.js?v=5e316aa"></script>
+    <script src="added-spots.js?v=5e316aa"></script>
+    <script src="buildings.js?v=5e316aa"></script>
+    <script src="friends.js?v=5e316aa"></script>
+    <script src="leaderboard.js?v=5e316aa"></script>
+    <script src="custom-blocks.js?v=5e316aa"></script>
+    <script src="dining-halls.js?v=5e316aa"></script>
+    <script src="week-view.js?v=5e316aa"></script>
+    <script src="spot-reports.js?v=5e316aa"></script>
+    <script src="spot-details.js?v=5e316aa"></script>
+    <script src="share-links.js?v=5e316aa"></script>
+    <script src="trip-planner.js?v=5e316aa"></script>
+    <script src="bike-rides.js?v=5e316aa"></script>
+    <script src="bike-paths.js?v=5e316aa"></script>
+    <script src="bike-map.js?v=5e316aa"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -193,11 +193,6 @@
       test("tied people share a place, the one with more walks is listed first, and the next place skips", () => {
         const people = [walker("A", 3, 5), walker("B", 3, 12), walker("C", 2.5, 10)];
         assertEqual(order(rankWalkers(people)), "1.B 1.A 3.C");
-      });
-
-      test("every sample friend and you have walking stats", () => {
-        assertEqual(SAMPLE_FRIENDS.every((friend) => SAMPLE_WALK_STATS[friend.id]), true);
-        assertEqual(Boolean(SAMPLE_WALK_STATS.you), true);
       });
 
       test("a spot you add needs a name and a percent full from 0 to 100", () => {

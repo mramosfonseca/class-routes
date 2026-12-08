@@ -1,17 +1,5 @@
-// Sample friends for the leaderboard (made-up until the app has real sharing),
-// plus two helpers used across the app: distance between two map points, and
-// laying out overlapping calendar items side by side.
-
-// Their walking stats are SAMPLE_WALK_STATS in leaderboard.js, by id.
-const SAMPLE_FRIENDS = [
-  { id: "priya", name: "Priya", color: "#7c3aed" },
-  { id: "jake", name: "Jake", color: "#0891b2" },
-  { id: "marcus", name: "Marcus", color: "#ea580c" },
-  { id: "lily", name: "Lily", color: "#db2777" },
-  { id: "dev", name: "Dev", color: "#16a34a" },
-  { id: "sam", name: "Sam", color: "#ca8a04" },
-  { id: "ana", name: "Ana", color: "#2563eb" },
-];
+// Two helpers used across the app: distance between two map points, and laying
+// out overlapping calendar items side by side.
 
 function metersBetween(from, to) {
   const earthRadius = 6371000;

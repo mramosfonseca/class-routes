@@ -1,19 +1,6 @@
-// Leaderboard: who walks fastest from class to class. Friends' numbers are
-// made-up sample data; yours come from the walks you time with Start walk once
-// you have some (see walk-timer.js), and are sample data until then.
-
-// Average walking speed and how many walks it's from. Keyed by "you" or a
-// friend's id from friends.js.
-const SAMPLE_WALK_STATS = {
-  you: { mph: 3.2, walks: 20 },
-  priya: { mph: 3.4, walks: 14 },
-  jake: { mph: 2.9, walks: 12 },
-  marcus: { mph: 3.8, walks: 10 },
-  lily: { mph: 2.7, walks: 13 },
-  dev: { mph: 3.1, walks: 15 },
-  sam: { mph: 3.3, walks: 11 },
-  ana: { mph: 2.6, walks: 9 },
-};
+// Leaderboard: who walks fastest from class to class, ranked by average
+// walking speed. Your row comes from the walks you time with Start walk (see
+// walk-timer.js); there's no made-up data.
 
 // "3.2 mph"
 function describeSpeed(stats) {

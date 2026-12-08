@@ -32,7 +32,14 @@ const SAMPLE_CLASSES = [
 // When a popup opens near the map's edge, the map moves to fit it. This keeps
 // popups clear of the zoom buttons (top left) and the add-spot button (top right).
 L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(50, 20), autoPanPaddingBottomRight: L.point(20, 20) });
-const map = L.map("map").setView([40.1085, -88.2272], 16);
+// The map stays within Champaign County (with a little margin): you can't drag
+// past its edges or zoom out much farther than the whole county.
+const CHAMPAIGN_COUNTY_BOUNDS = L.latLngBounds([39.86, -88.48], [40.42, -87.91]);
+const map = L.map("map", {
+  maxBounds: CHAMPAIGN_COUNTY_BOUNDS,
+  maxBoundsViscosity: 1.0,
+  minZoom: 10,
+}).setView([40.1085, -88.2272], 16);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors",
@@ -1701,23 +1708,22 @@ function showTimePicker(input) {
 }
 
 function renderLeaderboard() {
-  // Your row uses the walks you timed once you have any that look like real
-  // walks, and sample numbers until then. Friends are sample data.
+  // Only real data: your row appears once you've timed walks that look like
+  // real walks (see walkSpeedMph in walk-timer.js).
   const speed = walkSpeedMph(walks);
-  const yourStats = speed ? { mph: speed.mph, walks: speed.walks } : SAMPLE_WALK_STATS.you;
-  document.getElementById("leaderboard-note").textContent = speed
-    ? `Your row uses the ${speed.walks} walk${speed.walks === 1 ? "" : "s"} you timed with Start walk. Friends' stats are sample data.`
-    : "Stats are sample data for now. Time your walks to class with Start walk and your row will use them.";
-
-  const people = [
-    { id: "you", name: "You", color: "var(--accent)", stats: yourStats },
-    ...SAMPLE_FRIENDS.map((friend) => ({ id: friend.id, name: friend.name, color: friend.color, stats: SAMPLE_WALK_STATS[friend.id] })),
-  ];
-  const ranked = rankWalkers(people);
-  const best = ranked[0].score || 1;
-
   const list = document.getElementById("leaderboard-list");
   list.innerHTML = "";
+  if (!speed) {
+    document.getElementById("leaderboard-note").textContent =
+      "No timed walks yet. Time a walk to class with Start walk (at least a minute and 100 m) and your walking speed shows up here.";
+    return;
+  }
+  document.getElementById("leaderboard-note").textContent =
+    `Your speed from the ${speed.walks} walk${speed.walks === 1 ? "" : "s"} you timed with Start walk.`;
+
+  const people = [{ id: "you", name: "You", color: "var(--accent)", stats: { mph: speed.mph, walks: speed.walks } }];
+  const ranked = rankWalkers(people);
+  const best = ranked[0].score || 1;
   for (const person of ranked) {
     const item = document.createElement("li");
     if (person.id === "you") item.className = "me";
