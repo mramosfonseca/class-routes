@@ -1262,7 +1262,7 @@ button.danger {
   }
 
   .theme-toggle {
-    min-height: 36px;
+    min-height: 44px;
     min-width: 40px;
     padding: 4px 10px;
   }
@@ -1297,7 +1297,7 @@ button.danger {
   .view-tab {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 36px;
+    min-height: 44px;
     padding: 4px 0;
     font-size: 0.9rem;
   }
@@ -1308,10 +1308,19 @@ button.danger {
     font-size: 0.9rem;
   }
 
+  /* Phone tap targets are at least 44 px tall (the common accessibility
+     guideline), like the day and view tabs and the theme button above. */
   .spot-bar input[type="time"],
-  .spot-bar button {
-    min-height: 34px;
+  .spot-bar button,
+  .spot-bar .travel-select select,
+  .add-spot-control > button {
+    min-height: 44px;
     padding: 4px 8px;
+  }
+
+  /* The Bike paths checkbox is tiny, so its whole label is the tap target. */
+  .spot-bar label.spot-toggle:has(input) {
+    min-height: 44px;
   }
 
   /* The legend stays on one line and scrolls sideways instead of wrapping. The
