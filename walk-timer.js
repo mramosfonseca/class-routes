@@ -95,22 +95,30 @@ function walkDistanceMeters(walk) {
   return walk.meters ?? walk.routeMeters ?? null;
 }
 
-// Your average walking speed in mph over the walks that look like real walks
-// (total distance over total time), or null if there are none yet.
-function walkSpeedMph(walks) {
+// Average speed in mph over timed trips (walks or rides) whose speed is between
+// minMph and maxMph (total distance over total time), as { mph, trips }, or
+// null if none count. Trips too short to say much are left out.
+function averageSpeedMph(trips, minMph, maxMph) {
   let meters = 0;
   let seconds = 0;
   let counted = 0;
-  for (const walk of walks) {
-    const distance = walkDistanceMeters(walk);
-    if (distance === null || distance < MIN_SPEED_WALK_METERS || walk.seconds < MIN_SPEED_WALK_SECONDS) continue;
-    const mph = (distance / walk.seconds) * METERS_PER_SECOND_TO_MPH;
-    if (mph > MAX_WALKING_MPH || mph < MIN_WALKING_MPH) continue;
+  for (const trip of trips) {
+    const distance = walkDistanceMeters(trip);
+    if (distance === null || distance < MIN_SPEED_WALK_METERS || trip.seconds < MIN_SPEED_WALK_SECONDS) continue;
+    const mph = (distance / trip.seconds) * METERS_PER_SECOND_TO_MPH;
+    if (mph > maxMph || mph < minMph) continue;
     meters += distance;
-    seconds += walk.seconds;
+    seconds += trip.seconds;
     counted += 1;
   }
-  return counted === 0 ? null : { mph: (meters / seconds) * METERS_PER_SECOND_TO_MPH, walks: counted };
+  return counted === 0 ? null : { mph: (meters / seconds) * METERS_PER_SECOND_TO_MPH, trips: counted };
+}
+
+// Your average walking speed in mph over the walks that look like real walks,
+// as { mph, walks }, or null if there are none yet.
+function walkSpeedMph(walks) {
+  const speed = averageSpeedMph(walks, MIN_WALKING_MPH, MAX_WALKING_MPH);
+  return speed && { mph: speed.mph, walks: speed.trips };
 }
 
 // ---- Your pace for walking times ----

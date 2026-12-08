@@ -5,6 +5,7 @@ const SPOT_FULLNESS_STORAGE_KEY = "class-routes.spot-fullness";
 const SPOT_DETAILS_STORAGE_KEY = "class-routes.spot-details";
 const FOLDED_SECTIONS_STORAGE_KEY = "class-routes.folded-sections";
 const WALKS_STORAGE_KEY = "class-routes.walks";
+const RIDES_STORAGE_KEY = "class-routes.rides";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
 const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
 const STARTING_POINT_STORAGE_KEY = "class-routes.starting-point";
@@ -69,6 +70,8 @@ let showPredicted = false;
 let blocks = loadSaved(BLOCKS_STORAGE_KEY, parseBlocks);
 // Walks you timed with Start walk, oldest first.
 let walks = loadSaved(WALKS_STORAGE_KEY, parseWalks);
+// Rides you timed with Start ride, oldest first, kept apart from walks.
+let rides = loadSaved(RIDES_STORAGE_KEY, parseRides);
 // How the Walks section gets you between classes ("walk" or "bike").
 let travelMode = loadSaved(TRAVEL_MODE_STORAGE_KEY, parseTravelMode);
 let editingBlockId = null;
@@ -325,17 +328,31 @@ function saveWalk(walk) {
   showPaceNote(walkingPace(walks).mph !== paceBefore);
 }
 
-// Says which pace the walking times use, above the walks.
-function showPaceNote(paceJustChanged = false) {
-  const later = paceJustChanged ? " Walk times update when you change the day or reload." : "";
-  document.getElementById("pace-note").textContent = describePace(walkingPace(walks)) + later;
+// Saves a finished ride on this device, in its own list so it never changes
+// your walking pace or the leaderboard.
+function saveRide(ride) {
+  const speedBefore = bikingSpeed(rides).mph;
+  rides = [...rides, ride];
+  saveToStorage(RIDES_STORAGE_KEY, rides);
+  showPaceNote(bikingSpeed(rides).mph !== speedBefore);
 }
 
-// A "Start walk" button that times the walk from one class to the next. If the
-// phone shares its location, it also shows how far is left and stops by itself
-// when you reach the next class's building. A web page only gets location while
-// it's open on screen, so "I've arrived" always works too. Finished walks are saved.
-function createWalkTimer({ predictedMinutes, routeMeters, from, to }) {
+// Says which pace the times use, above the walks: your walking pace, or your
+// bike speed when you get around by bike.
+function showPaceNote(paceJustChanged = false) {
+  const byBike = travelMode === "bike";
+  const later = paceJustChanged ? ` ${byBike ? "Bike" : "Walk"} times update when you change the day or reload.` : "";
+  const note = byBike ? describeBikeSpeed(bikingSpeed(rides)) : describePace(walkingPace(walks));
+  document.getElementById("pace-note").textContent = note + later;
+}
+
+// A "Start walk" (or "Start ride" by bike) button that times the trip from one
+// class to the next. If the phone shares its location, it also shows how far is
+// left and stops by itself when you reach the next class's building. A web page
+// only gets location while it's open on screen, so "I've arrived" always works
+// too. Finished walks and rides are saved, each in their own list.
+function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk" }) {
+  const byBike = mode === "bike";
   const destination = placeOf(to);
   const timer = document.createElement("div");
   timer.className = "walk-timer";
@@ -355,12 +372,13 @@ function createWalkTimer({ predictedMinutes, routeMeters, from, to }) {
   let locationNote = "";
 
   function showIdle() {
-    button.textContent = startedAt === null ? "Start walk" : "Walk again";
+    if (byBike) button.textContent = startedAt === null ? "Start ride" : "Ride again";
+    else button.textContent = startedAt === null ? "Start walk" : "Walk again";
   }
 
   function showProgress() {
     const left = metersLeft === null ? "" : ` · ${Math.round(metersLeft)} m to go`;
-    readout.textContent = `Walking… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${locationNote}`;
+    readout.textContent = `${byBike ? "Riding" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${locationNote}`;
   }
 
   function stopWatchingLocation() {
@@ -368,7 +386,7 @@ function createWalkTimer({ predictedMinutes, routeMeters, from, to }) {
     watchId = null;
   }
 
-  // Ends the walk, saves it, and says how it went. arrivedBy is "location" or "button".
+  // Ends the trip, saves it, and says how it went. arrivedBy is "location" or "button".
   function finish(arrivedBy) {
     clearInterval(tick);
     tick = null;
@@ -384,12 +402,13 @@ function createWalkTimer({ predictedMinutes, routeMeters, from, to }) {
     const onTime = to.isStartingPoint
       ? null
       : walkOnTimeResult(now.getHours() * 60 + now.getMinutes(), now.getDay(), to.days, toMinutes(to.time));
-    saveWalk({
+    const save = byBike ? saveRide : saveWalk;
+    save({
       from: classLabel(from),
       to: classLabel(to),
       seconds: Math.round(seconds),
       meters: walkedMeters > 0 ? Math.round(walkedMeters) : null,
-      // The walking route's length, used for your speed when location was off.
+      // The route's length, used for your speed when location was off.
       routeMeters: Math.round(routeMeters),
       onTime,
       date: now.toISOString(),
@@ -504,14 +523,16 @@ function walkLegItem(from, to, leg, walkMinutes) {
     `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
     `<span>${walkMinutes} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}</span>` +
     legTimingHtml(from, to, walkMinutes);
-  item.appendChild(createWalkTimer({ predictedMinutes: walkMinutes, routeMeters: leg.meters, from, to }));
+  item.appendChild(createTripTimer({ predictedMinutes: walkMinutes, routeMeters: leg.meters, from, to }));
   return item;
 }
 
 // The trip from one class to the next by bike, drawn on the map, as a list item:
-// riding time (with time to lock up), distance, and when to leave.
+// riding time (at your speed, or with time to lock up), distance, when to
+// leave, and the Start ride timer.
 function bikeLegItem(from, to, bikeLeg, walkMinutes) {
-  const minutes = bikeMinutes(bikeLeg.seconds);
+  const speed = bikingSpeed(rides);
+  const minutes = bikeTripMinutes(bikeLeg.seconds, bikeLeg.meters, speed);
   L.polyline(bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
     .bindTooltip(`${minutes} min by bike`, { permanent: true, direction: "center" })
     .addTo(routeLayer);
@@ -519,9 +540,10 @@ function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   item.style.borderLeftColor = colorFor(to);
   item.innerHTML =
     `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
-    `<span>${bikeTotalText(bikeLeg.seconds, walkMinutes)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}</span>` +
+    `<span>${bikeTotalText(minutes, walkMinutes, speed.isYours)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}</span>` +
     legTimingHtml(from, to, minutes);
   if (minutes >= walkMinutes) item.innerHTML += `<span class="leg-note">Walking is just as fast for this one.</span>`;
+  item.appendChild(createTripTimer({ predictedMinutes: minutes, routeMeters: bikeLeg.meters, from, to, mode: "bike" }));
   return item;
 }
 
@@ -712,14 +734,16 @@ async function renderTrip() {
   const walkMinutes = walkMinutesFor(walk.meters);
   const lines = [];
   if (bike) {
+    const speed = bikingSpeed(rides);
+    const bikeTime = bikeTripMinutes(bike.seconds, bike.meters, speed);
     L.polyline(bike.path, { color: TRIP_COLOR, weight: 5, opacity: 0.9 })
-      .bindTooltip(`${bikeMinutes(bike.seconds)} min by bike`, { permanent: true, direction: "center" })
+      .bindTooltip(`${bikeTime} min by bike`, { permanent: true, direction: "center" })
       .addTo(tripLayer);
     lines.push(
-      `<strong>${bikeTotalText(bike.seconds, walkMinutes)}</strong>`,
+      `<strong>${bikeTotalText(bikeTime, walkMinutes, speed.isYours)}</strong>`,
       `${Math.round(bike.meters)} m by bike route${bike.isEstimate ? " (straight-line estimate)" : ""}.`,
     );
-    if (bikeMinutes(bike.seconds) >= walkMinutes) lines.push("<em>Walking is just as fast for this one.</em>");
+    if (bikeTime >= walkMinutes) lines.push("<em>Walking is just as fast for this one.</em>");
   } else {
     L.polyline(walk.path, { color: TRIP_COLOR, weight: 5, opacity: 0.9 })
       .bindTooltip(`${walkMinutes} min walk`, { permanent: true, direction: "center" })

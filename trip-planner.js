@@ -60,9 +60,11 @@ function bikeMinutes(rideSeconds) {
   return Math.max(1, Math.round(rideSeconds / 60)) + BIKE_PARKING_MINUTES;
 }
 
-// "9 min by bike, including 2 min to lock up · walking takes 28 min"
-function bikeTotalText(rideSeconds, walkMinutes) {
-  return `${bikeMinutes(rideSeconds)} min by bike, including ${BIKE_PARKING_MINUTES} min to lock up · walking takes ${walkMinutes} min`;
+// "9 min by bike, including 2 min to lock up · walking takes 28 min", or "at
+// your speed" once bike times come from your timed rides (see bike-rides.js).
+function bikeTotalText(minutesByBike, walkMinutes, isYourSpeed) {
+  const how = isYourSpeed ? "at your speed" : `including ${BIKE_PARKING_MINUTES} min to lock up`;
+  return `${minutesByBike} min by bike, ${how} · walking takes ${walkMinutes} min`;
 }
 
 // What's wrong with a typed place, or "" if it's fine to look up.

@@ -13,21 +13,22 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=578943d"></script>
-    <script src="study-spots.js?v=578943d"></script>
-    <script src="added-spots.js?v=578943d"></script>
-    <script src="buildings.js?v=578943d"></script>
-    <script src="friends.js?v=578943d"></script>
-    <script src="leaderboard.js?v=578943d"></script>
-    <script src="custom-blocks.js?v=578943d"></script>
-    <script src="dining-halls.js?v=578943d"></script>
-    <script src="week-view.js?v=578943d"></script>
-    <script src="spot-reports.js?v=578943d"></script>
-    <script src="spot-details.js?v=578943d"></script>
-    <script src="share-links.js?v=578943d"></script>
-    <script src="trip-planner.js?v=578943d"></script>
-    <script src="bike-paths.js?v=578943d"></script>
-    <script src="bike-map.js?v=578943d"></script>
+    <script src="walk-timer.js?v=60e78cf"></script>
+    <script src="study-spots.js?v=60e78cf"></script>
+    <script src="added-spots.js?v=60e78cf"></script>
+    <script src="buildings.js?v=60e78cf"></script>
+    <script src="friends.js?v=60e78cf"></script>
+    <script src="leaderboard.js?v=60e78cf"></script>
+    <script src="custom-blocks.js?v=60e78cf"></script>
+    <script src="dining-halls.js?v=60e78cf"></script>
+    <script src="week-view.js?v=60e78cf"></script>
+    <script src="spot-reports.js?v=60e78cf"></script>
+    <script src="spot-details.js?v=60e78cf"></script>
+    <script src="share-links.js?v=60e78cf"></script>
+    <script src="trip-planner.js?v=60e78cf"></script>
+    <script src="bike-rides.js?v=60e78cf"></script>
+    <script src="bike-paths.js?v=60e78cf"></script>
+    <script src="bike-map.js?v=60e78cf"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -720,7 +721,48 @@
       test("bike times are the ride plus time to lock up", () => {
         assertEqual(bikeMinutes(636), 11 + BIKE_PARKING_MINUTES); // 10.6 min ride
         assertEqual(bikeMinutes(10), 1 + BIKE_PARKING_MINUTES); // never under a minute of riding
-        assertEqual(bikeTotalText(636, 28), "13 min by bike, including 2 min to lock up · walking takes 28 min");
+        assertEqual(bikeTotalText(13, 28, false), "13 min by bike, including 2 min to lock up · walking takes 28 min");
+        assertEqual(bikeTotalText(9, 28, true), "9 min by bike, at your speed · walking takes 28 min");
+      });
+
+      // A 1600 m ride in 6 minutes is about 9.9 mph, door to door.
+      const realRide = { from: "A", to: "B", seconds: 360, meters: 1600, routeMeters: 1600, onTime: null };
+
+      test("bike times use your speed after 3 timed rides, with no extra lock-up time", () => {
+        const standard = bikingSpeed([realRide, realRide]);
+        assertEqual(standard.isYours, false);
+        assertEqual(bikeTripMinutes(636, 2600, standard), 11 + BIKE_PARKING_MINUTES); // still the router's time
+        assertEqual(describeBikeSpeed(standard), "Bike times use the bike router plus 2 min to lock up. Time 1 more ride with Start ride to use your own speed.");
+        const yours = bikingSpeed([realRide, realRide, realRide]);
+        assertEqual(yours.isYours, true);
+        assertEqual(yours.rides, 3);
+        assertEqual(yours.mph.toFixed(1), "9.9");
+        // 3200 m at 1600 m per 6 min is 12 min, and the 2 min to lock up isn't added again.
+        assertEqual(bikeTripMinutes(636, 3200, yours), 12);
+        assertEqual(describeBikeSpeed(yours), "Using your bike speed: 9.9 mph from 3 timed rides, locking up included.");
+      });
+
+      test("rides that don't look like riding don't count toward your bike speed", () => {
+        const walkedTheBike = { seconds: 600, meters: 700 }; // about 2.6 mph
+        const gpsJump = { seconds: 120, meters: 1500 }; // about 28 mph
+        const tooShort = { seconds: 40, meters: 200 };
+        const speed = bikingSpeed([realRide, realRide, walkedTheBike, gpsJump, tooShort]);
+        assertEqual(speed.rides, 2);
+        assertEqual(speed.isYours, false);
+      });
+
+      test("rides are saved apart from walks, so they never change your walking pace", () => {
+        const walksSaved = JSON.stringify([{ from: "A", to: "B", seconds: 600, meters: 800, routeMeters: 800, onTime: null }]);
+        const ridesSaved = JSON.stringify([realRide, realRide, realRide]);
+        assertEqual(parseRides(ridesSaved).length, 3);
+        assertEqual(parseRides("not json").length, 0);
+        // Walking pace and the leaderboard read only the walks list.
+        assertEqual(walkSpeedMph(parseWalks(walksSaved)).walks, 1);
+        assertEqual(walkingPace(parseWalks(walksSaved)).isYours, false);
+        // A slow ride (under 6 mph) would have counted as a walk if they shared a list.
+        const slowRide = { seconds: 600, meters: 1500 }; // about 5.6 mph
+        assertEqual(walkSpeedMph([slowRide]).walks, 1);
+        assertEqual(bikingSpeed([slowRide]).rides, 1);
       });
 
       test("a day's walks start and end at your starting point when you have one", () => {
