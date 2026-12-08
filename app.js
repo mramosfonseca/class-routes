@@ -364,9 +364,14 @@ function showPaceNote(paceJustChanged = false) {
 // left and stops by itself when you reach the next class's building. A web page
 // only gets location while it's open on screen, so "I've arrived" always works
 // too. Finished walks and rides are saved, each in their own list.
-function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk" }) {
+// A free trip (from and to null) goes anywhere: it ends only with Stop, has no
+// prediction or on time, and is named after the nearest places at its ends.
+function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk", onRunningChange = () => {} }) {
   const byBike = mode === "bike";
-  const destination = placeOf(to);
+  const isFree = to === null;
+  const destination = isFree ? null : placeOf(to);
+  let firstPoint = null;
+  let lastPoint = null;
   const timer = document.createElement("div");
   timer.className = "walk-timer";
   const button = document.createElement("button");
@@ -385,14 +390,15 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
   let locationNote = "";
 
   function showIdle() {
-    button.textContent = byBike ? "Start ride" : "Start walk";
+    button.textContent = isFree ? "Start trip" : byBike ? "Start ride" : "Start walk";
   }
 
   function showProgress() {
     const left = metersLeft === null ? "" : ` · ${Math.round(metersLeft)} m to go`;
     const { stoppedSeconds } = finishTrack(track, Date.now());
     const stopped = stoppedSeconds > 0 ? ` · ${formatElapsed(stoppedSeconds)} stopped` : "";
-    readout.textContent = `${byBike ? "Riding" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${stopped}${locationNote}`;
+    const reminder = isFree && shouldRemindToStop(track, Date.now()) ? " · Still recording: tap Stop if you're done." : "";
+    readout.textContent = `${byBike ? "Riding" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${stopped}${reminder}${locationNote}`;
   }
 
   function stopWatchingLocation() {
@@ -404,6 +410,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
   function finish(arrivedBy) {
     clearInterval(tick);
     tick = null;
+    onRunningChange(false);
     stopWatchingLocation();
     const seconds = (Date.now() - startedAt) / 1000;
     showIdle();
@@ -412,12 +419,37 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       return;
     }
     const now = new Date();
+    const { meters, stoppedSeconds } = finishTrack(track, Date.now());
+    const stoppedNote = stoppedSeconds > 0 ? ` Includes ${formatElapsed(stoppedSeconds)} stopped.` : "";
+    const save = byBike ? saveRide : saveWalk;
+    if (isFree) {
+      // With nothing measured there's no route to fall back on.
+      if (!(meters > 0)) {
+        readout.textContent = "Location wasn't available, so nothing was measured and the trip wasn't saved.";
+        return;
+      }
+      const places = [...BUILDINGS, ...STUDY_SPOTS, ...DINING_HALLS];
+      const tripFrom = nearestPlaceName(firstPoint, places, metersBetween);
+      const tripTo = nearestPlaceName(lastPoint, places, metersBetween);
+      save({
+        from: tripFrom,
+        to: tripTo,
+        seconds: Math.round(seconds),
+        meters: Math.round(meters),
+        stoppedSeconds: Math.round(stoppedSeconds),
+        movingSeconds: Math.round(seconds - stoppedSeconds),
+        routeMeters: null,
+        onTime: null,
+        free: true,
+        date: now.toISOString(),
+      });
+      readout.textContent = `${tripFrom} → ${tripTo}: ${formatElapsed(seconds)}, ${Math.round(meters)} m.${stoppedNote} Saved.`;
+      return;
+    }
     // Walks back to your starting point aren't on the way to a class.
     const onTime = to.isStartingPoint
       ? null
       : walkOnTimeResult(now.getHours() * 60 + now.getMinutes(), now.getDay(), to.days, toMinutes(to.time));
-    const { meters, stoppedSeconds } = finishTrack(track, Date.now());
-    const save = byBike ? saveRide : saveWalk;
     save({
       from: classLabel(from),
       to: classLabel(to),
@@ -435,7 +467,6 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       onTime === null
         ? `Saved, but not counted for on time since it wasn't near ${classLabel(to)}'s start.`
         : `${onTime ? "On time" : "Late"} for ${classLabel(to)}. Saved.`;
-    const stoppedNote = stoppedSeconds > 0 ? ` Includes ${formatElapsed(stoppedSeconds)} stopped.` : "";
     readout.textContent =
       `${arrivedBy === "location" ? "You've arrived. " : ""}${compareWalk(predictedMinutes, seconds)}${stoppedNote} ${verdict}`;
   }
@@ -450,15 +481,23 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
     arrival = { closeReadings: 0, arrived: false };
     track = createTrack(mode);
     metersLeft = null;
+    firstPoint = null;
+    lastPoint = null;
     watchId = navigator.geolocation.watchPosition(
       (position) => {
         if (tick === null) return; // a reading that arrives after the walk ended
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
         const reading = { ...point, accuracy: position.coords.accuracy, time: position.timestamp };
         track = addReading(track, reading, metersBetween);
+        firstPoint ??= point;
+        lastPoint = point;
+        locationNote = "";
+        if (isFree) {
+          showProgress();
+          return;
+        }
         metersLeft = metersBetween(point, destination);
         arrival = arrivalStep(arrival, metersLeft);
-        locationNote = "";
         if (arrival.arrived) finish("location");
         else showProgress();
       },
@@ -475,11 +514,12 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       // Timing from a timestamp keeps it right even if the phone sleeps mid-walk.
       startedAt = Date.now();
       locationNote = "";
-      button.textContent = "I've arrived";
+      button.textContent = isFree ? "Stop" : "I've arrived";
+      onRunningChange(true);
       startWatchingLocation();
       showProgress();
       tick = setInterval(() => {
-        // The walk list is redrawn when the day or classes change; stop if this timer is gone.
+        // Stop if this timer was removed from the page.
         if (!timer.isConnected) {
           clearInterval(tick);
           stopWatchingLocation();
@@ -539,7 +579,7 @@ function walkLegItem(from, to, leg, walkMinutes) {
     `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
     `<span>${walkMinutes} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}</span>` +
     legTimingHtml(from, to, walkMinutes);
-  item.appendChild(createTripTimer({ predictedMinutes: walkMinutes, routeMeters: leg.meters, from, to }));
+  item.appendChild(timeThisLegButton(from, to, "walk"));
   return item;
 }
 
@@ -559,7 +599,7 @@ function bikeLegItem(from, to, bikeLeg, walkMinutes) {
     `<span>${bikeTotalText(minutes, walkMinutes, speed.isYours)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}</span>` +
     legTimingHtml(from, to, minutes);
   if (minutes >= walkMinutes) item.innerHTML += `<span class="leg-note">Walking is just as fast for this one.</span>`;
-  item.appendChild(createTripTimer({ predictedMinutes: minutes, routeMeters: bikeLeg.meters, from, to, mode: "bike" }));
+  item.appendChild(timeThisLegButton(from, to, "ride"));
   return item;
 }
 
@@ -612,6 +652,90 @@ function setUpBikePaths() {
   document.getElementById("show-bike-paths").addEventListener("change", renderBikePaths);
   map.on("zoomend", renderBikePaths);
   showBikePaths(travelMode === "bike");
+}
+
+// ---- Record tab (see record.js and gps-track.js) ----
+
+// Today's legs, for picking what to record: { from, to, mode, meters, minutes }.
+let recordLegs = [];
+// The timer shown in the Record tab, and whether it's running. A running timer
+// is never replaced, so changing the day or classes can't cancel it.
+let recordTimer = null;
+let recordRunning = false;
+// The trip you picked yourself (its label), kept when the list is redrawn;
+// otherwise the next leg is suggested.
+let recordPickedLabel = null;
+
+function legLabel(leg) {
+  return `${classPlace(leg.from)} → ${classPlace(leg.to)} (${leg.minutes} min ${leg.mode === "bike" ? "by bike" : "walk"})`;
+}
+
+// "Time this walk →" in the Walks list: opens the Record tab with that leg picked.
+function timeThisLegButton(from, to, noun) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "secondary time-leg";
+  button.textContent = `Time this ${noun} →`;
+  button.addEventListener("click", () => {
+    const index = recordLegs.findIndex((leg) => leg.from === from && leg.to === to);
+    if (!recordRunning && index !== -1) {
+      document.getElementById("record-leg").value = String(index);
+      recordPickedLabel = legLabel(recordLegs[index]);
+      buildRecordTimer();
+    }
+    showView("record");
+  });
+  return button;
+}
+
+// Fills the trip picker with today's legs plus a free trip, keeping your pick
+// when it's still there, or suggesting the next leg on today's schedule.
+// rebuild false keeps the current timer (and its result) on screen.
+function renderRecordView(rebuild = true) {
+  const select = document.getElementById("record-leg");
+  const previous = recordRunning ? select.selectedOptions[0]?.textContent : recordPickedLabel;
+  select.innerHTML =
+    recordLegs.map((leg, index) => `<option value="${index}">${escapeHtml(legLabel(leg))}</option>`).join("") +
+    `<option value="free">Free trip (go anywhere, stop when you're done)</option>`;
+  const kept = [...select.options].find((option) => option.textContent === previous);
+  if (kept) {
+    select.value = kept.value;
+  } else if (recordLegs.length > 0) {
+    const now = new Date();
+    const arriving = recordLegs.map((leg) => ({ arriveBy: leg.to.isStartingPoint ? null : toMinutes(leg.to.time) }));
+    const index = selectedDay === now.getDay() ? suggestLegIndex(arriving, now.getHours() * 60 + now.getMinutes()) : 0;
+    select.value = String(index);
+  } else {
+    select.value = "free";
+  }
+  select.disabled = recordRunning;
+  const note = document.getElementById("record-note");
+  if (recordRunning) note.textContent = "Recording… finish this trip before picking another.";
+  else if (recordLegs.length === 0) note.textContent = `No class walks on ${DAY_LONG[selectedDay]}; you can still record a free trip.`;
+  else note.textContent = `${DAY_LONG[selectedDay]}'s walks. Changing the day, Walk / Bike or your classes won't stop a trip you're recording.`;
+  if (rebuild && !recordRunning) buildRecordTimer();
+}
+
+function buildRecordTimer() {
+  const value = document.getElementById("record-leg").value;
+  const onRunningChange = (running) => {
+    recordRunning = running;
+    renderRecordView(false);
+  };
+  const leg = recordLegs[Number(value)];
+  recordTimer =
+    value === "free" || !leg
+      ? createTripTimer({ predictedMinutes: null, routeMeters: null, from: null, to: null, mode: travelMode, onRunningChange })
+      : createTripTimer({ predictedMinutes: leg.minutes, routeMeters: leg.meters, from: leg.from, to: leg.to, mode: leg.mode, onRunningChange });
+  document.getElementById("record-timer").replaceChildren(recordTimer);
+}
+
+function setUpRecordView() {
+  document.getElementById("record-leg").addEventListener("change", (event) => {
+    recordPickedLabel = event.target.selectedOptions[0].textContent;
+    if (!recordRunning) buildRecordTimer();
+  });
+  renderRecordView();
 }
 
 // ---- Starting point ----
@@ -896,6 +1020,8 @@ async function renderRoutes() {
   // Each walk goes from one stop to the next: your starting point (if set),
   // your classes in order, and back to your starting point.
   const stops = dayStops(day, startingPoint ? startingStop() : null);
+  recordLegs = [];
+  renderRecordView();
   if (stops.length < 2) {
     const pickHint = startingPoint ? "" : " Pick a starting point above to see walks to and from it.";
     status.textContent =
@@ -916,10 +1042,16 @@ async function renderRoutes() {
   const [legs, bikeLegs] = await Promise.all([routesFor("foot"), byBike ? routesFor("bike") : null]);
   if (generation !== routeGeneration) return;
 
+  const speed = bikingSpeed(rides);
   legs.forEach((leg, index) => {
     const from = stops[index];
     const to = stops[index + 1];
     const walkMinutes = walkMinutesFor(leg.meters);
+    recordLegs.push(
+      byBike
+        ? { from, to, mode: "bike", meters: bikeLegs[index].meters, minutes: bikeTripMinutes(bikeLegs[index].seconds, bikeLegs[index].meters, speed) }
+        : { from, to, mode: "walk", meters: leg.meters, minutes: walkMinutes },
+    );
     if (byBike) {
       legList.appendChild(bikeLegItem(from, to, bikeLegs[index], walkMinutes));
       return;
@@ -929,6 +1061,8 @@ async function renderRoutes() {
       .addTo(routeLayer);
     legList.appendChild(walkLegItem(from, to, leg, walkMinutes));
   });
+
+  renderRecordView();
 
   const anyEstimates = [...legs, ...(bikeLegs ?? [])].some((leg) => leg.isEstimate);
   const notes = [];
@@ -1879,7 +2013,7 @@ const VIEWS = {
   map: { tab: "map-tab", parts: ["spot-bar", "map"] },
   list: { tab: "list-tab", parts: ["spot-bar", "map"] },
   week: { tab: "week-tab", parts: ["block-form-details", "schedule-share-details", "shared-schedule-area", "week"] },
-  leaderboard: { tab: "leaderboard-tab", parts: ["leaderboard-view"] },
+  record: { tab: "record-tab", parts: ["record-view"] },
 };
 
 function showView(view) {
@@ -2302,6 +2436,7 @@ setUpTravelMode();
 setUpBikePaths();
 setUpTripControl();
 setUpStartingPoint();
+setUpRecordView();
 document.getElementById("schedule-share-form").addEventListener("submit", (event) => {
   event.preventDefault();
   shareMySchedule(document.getElementById("schedule-share-name").value);

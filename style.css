@@ -954,6 +954,19 @@ button.close-x {
   background: var(--panel);
 }
 
+/* The Record tab's trip picker. */
+#record-leg {
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0 8px;
+}
+
+.record-pick {
+  display: block;
+  margin-top: 12px;
+  font-weight: 600;
+}
+
 /* Custom blocks on the Week calendar */
 
 .week-blocks {

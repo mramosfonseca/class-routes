@@ -13,23 +13,24 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=c3b01a2"></script>
-    <script src="gps-track.js?v=c3b01a2"></script>
-    <script src="study-spots.js?v=c3b01a2"></script>
-    <script src="added-spots.js?v=c3b01a2"></script>
-    <script src="buildings.js?v=c3b01a2"></script>
-    <script src="friends.js?v=c3b01a2"></script>
-    <script src="leaderboard.js?v=c3b01a2"></script>
-    <script src="custom-blocks.js?v=c3b01a2"></script>
-    <script src="dining-halls.js?v=c3b01a2"></script>
-    <script src="week-view.js?v=c3b01a2"></script>
-    <script src="spot-reports.js?v=c3b01a2"></script>
-    <script src="spot-details.js?v=c3b01a2"></script>
-    <script src="share-links.js?v=c3b01a2"></script>
-    <script src="trip-planner.js?v=c3b01a2"></script>
-    <script src="bike-rides.js?v=c3b01a2"></script>
-    <script src="bike-paths.js?v=c3b01a2"></script>
-    <script src="bike-map.js?v=c3b01a2"></script>
+    <script src="walk-timer.js?v=56c4306"></script>
+    <script src="gps-track.js?v=56c4306"></script>
+    <script src="record.js?v=56c4306"></script>
+    <script src="study-spots.js?v=56c4306"></script>
+    <script src="added-spots.js?v=56c4306"></script>
+    <script src="buildings.js?v=56c4306"></script>
+    <script src="friends.js?v=56c4306"></script>
+    <script src="leaderboard.js?v=56c4306"></script>
+    <script src="custom-blocks.js?v=56c4306"></script>
+    <script src="dining-halls.js?v=56c4306"></script>
+    <script src="week-view.js?v=56c4306"></script>
+    <script src="spot-reports.js?v=56c4306"></script>
+    <script src="spot-details.js?v=56c4306"></script>
+    <script src="share-links.js?v=56c4306"></script>
+    <script src="trip-planner.js?v=56c4306"></script>
+    <script src="bike-rides.js?v=56c4306"></script>
+    <script src="bike-paths.js?v=56c4306"></script>
+    <script src="bike-map.js?v=56c4306"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -707,6 +708,18 @@
         const symbols = Object.values(CROWD_LEVELS).map((level) => level.symbol);
         assertEqual(symbols.every((symbol) => typeof symbol === "string" && symbol.length > 0), true);
         assertEqual(new Set(symbols).size, symbols.length);
+      });
+
+      test("the Record tab suggests the next class still to come, and names free trips by nearby places", () => {
+        const legs = [{ arriveBy: 600 }, { arriveBy: 660 }, { arriveBy: null }];
+        assertEqual(suggestLegIndex(legs, 590), 0);
+        assertEqual(suggestLegIndex(legs, 610), 1);
+        assertEqual(suggestLegIndex(legs, 700), 0); // after the last class: back to the first
+        const places = [{ name: "Grainger", lat: 40.1125, lng: -88.2269 }];
+        assertEqual(nearestPlaceName({ lat: 40.1126, lng: -88.2269 }, places, metersBetween), "Grainger");
+        assertEqual(nearestPlaceName({ lat: 40.13, lng: -88.2269 }, places, metersBetween), "Somewhere");
+        assertEqual(shouldRemindToStop({ stillSince: 0 }, 10 * 60 * 1000), true);
+        assertEqual(shouldRemindToStop({ stillSince: null }, 10 * 60 * 1000), false);
       });
 
       test("bike path points unpack from first point plus changes", () => {

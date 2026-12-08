@@ -8,8 +8,8 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
     />
-    <link rel="stylesheet" href="style.css?v=c3b01a2" />
-    <script src="theme.js?v=c3b01a2"></script>
+    <link rel="stylesheet" href="style.css?v=56c4306" />
+    <script src="theme.js?v=56c4306"></script>
   </head>
   <body>
     <header>
@@ -112,7 +112,7 @@
           <button id="map-tab" class="view-tab" role="tab" aria-selected="true">Map</button>
           <button id="list-tab" class="view-tab phone-only" role="tab" aria-selected="false">Study/Routes</button>
           <button id="week-tab" class="view-tab" role="tab" aria-selected="false">Week</button>
-          <button id="leaderboard-tab" class="view-tab" role="tab" aria-selected="false">Leaderboard</button>
+          <button id="record-tab" class="view-tab" role="tab" aria-selected="false">Record</button>
         </div>
         <div id="spot-bar" class="spot-bar">
           <label class="spot-toggle" for="spot-time">Study spots at</label>
@@ -256,8 +256,19 @@
           </div>
         </div>
         <div id="week" class="week" hidden></div>
-        <div id="leaderboard-view" class="leaderboard-view" hidden>
-          <h2>Leaderboard</h2>
+        <!-- The Record tab: timing walks and rides (record.js, gps-track.js), with
+             your speed below it (it used to be its own Leaderboard tab). -->
+        <div id="record-view" class="leaderboard-view" hidden>
+          <h2>Record a walk or ride</h2>
+          <div class="travel-mode spot-filters" role="group" aria-label="Record by">
+            <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
+            <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
+          </div>
+          <label class="record-pick" for="record-leg">Trip</label>
+          <select id="record-leg"></select>
+          <p id="record-note" class="status"></p>
+          <div id="record-timer"></div>
+          <h2>Your speed</h2>
           <p id="leaderboard-note" class="status"></p>
           <p class="status">Fastest walker: ranked by average walking speed from class to class.</p>
           <ol id="leaderboard-list" class="leaderboard-list"></ol>
@@ -272,23 +283,24 @@
       </dialog>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="buildings.js?v=c3b01a2"></script>
-    <script src="walk-timer.js?v=c3b01a2"></script>
-    <script src="gps-track.js?v=c3b01a2"></script>
-    <script src="study-spots.js?v=c3b01a2"></script>
-    <script src="added-spots.js?v=c3b01a2"></script>
-    <script src="friends.js?v=c3b01a2"></script>
-    <script src="leaderboard.js?v=c3b01a2"></script>
-    <script src="custom-blocks.js?v=c3b01a2"></script>
-    <script src="dining-halls.js?v=c3b01a2"></script>
-    <script src="week-view.js?v=c3b01a2"></script>
-    <script src="spot-reports.js?v=c3b01a2"></script>
-    <script src="spot-details.js?v=c3b01a2"></script>
-    <script src="share-links.js?v=c3b01a2"></script>
-    <script src="trip-planner.js?v=c3b01a2"></script>
-    <script src="bike-rides.js?v=c3b01a2"></script>
-    <script src="bike-paths.js?v=c3b01a2"></script>
-    <script src="bike-map.js?v=c3b01a2"></script>
-    <script src="app.js?v=c3b01a2"></script>
+    <script src="buildings.js?v=56c4306"></script>
+    <script src="walk-timer.js?v=56c4306"></script>
+    <script src="gps-track.js?v=56c4306"></script>
+    <script src="record.js?v=56c4306"></script>
+    <script src="study-spots.js?v=56c4306"></script>
+    <script src="added-spots.js?v=56c4306"></script>
+    <script src="friends.js?v=56c4306"></script>
+    <script src="leaderboard.js?v=56c4306"></script>
+    <script src="custom-blocks.js?v=56c4306"></script>
+    <script src="dining-halls.js?v=56c4306"></script>
+    <script src="week-view.js?v=56c4306"></script>
+    <script src="spot-reports.js?v=56c4306"></script>
+    <script src="spot-details.js?v=56c4306"></script>
+    <script src="share-links.js?v=56c4306"></script>
+    <script src="trip-planner.js?v=56c4306"></script>
+    <script src="bike-rides.js?v=56c4306"></script>
+    <script src="bike-paths.js?v=56c4306"></script>
+    <script src="bike-map.js?v=56c4306"></script>
+    <script src="app.js?v=56c4306"></script>
   </body>
 </html>
