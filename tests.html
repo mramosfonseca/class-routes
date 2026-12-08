@@ -13,22 +13,23 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=b3d49c5"></script>
-    <script src="study-spots.js?v=b3d49c5"></script>
-    <script src="added-spots.js?v=b3d49c5"></script>
-    <script src="buildings.js?v=b3d49c5"></script>
-    <script src="friends.js?v=b3d49c5"></script>
-    <script src="leaderboard.js?v=b3d49c5"></script>
-    <script src="custom-blocks.js?v=b3d49c5"></script>
-    <script src="dining-halls.js?v=b3d49c5"></script>
-    <script src="week-view.js?v=b3d49c5"></script>
-    <script src="spot-reports.js?v=b3d49c5"></script>
-    <script src="spot-details.js?v=b3d49c5"></script>
-    <script src="share-links.js?v=b3d49c5"></script>
-    <script src="trip-planner.js?v=b3d49c5"></script>
-    <script src="bike-rides.js?v=b3d49c5"></script>
-    <script src="bike-paths.js?v=b3d49c5"></script>
-    <script src="bike-map.js?v=b3d49c5"></script>
+    <script src="walk-timer.js?v=c3b01a2"></script>
+    <script src="gps-track.js?v=c3b01a2"></script>
+    <script src="study-spots.js?v=c3b01a2"></script>
+    <script src="added-spots.js?v=c3b01a2"></script>
+    <script src="buildings.js?v=c3b01a2"></script>
+    <script src="friends.js?v=c3b01a2"></script>
+    <script src="leaderboard.js?v=c3b01a2"></script>
+    <script src="custom-blocks.js?v=c3b01a2"></script>
+    <script src="dining-halls.js?v=c3b01a2"></script>
+    <script src="week-view.js?v=c3b01a2"></script>
+    <script src="spot-reports.js?v=c3b01a2"></script>
+    <script src="spot-details.js?v=c3b01a2"></script>
+    <script src="share-links.js?v=c3b01a2"></script>
+    <script src="trip-planner.js?v=c3b01a2"></script>
+    <script src="bike-rides.js?v=c3b01a2"></script>
+    <script src="bike-paths.js?v=c3b01a2"></script>
+    <script src="bike-map.js?v=c3b01a2"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -73,14 +74,69 @@
         assertEqual(arrivalStep({ closeReadings: 0 }, ARRIVAL_RADIUS_METERS + 1).closeReadings, 0);
       });
 
-      test("distance walked adds up real steps and ignores small jittery moves", () => {
-        const along = (a, b) => Math.abs(b - a); // positions on a straight line, in meters
-        let walk = addWalkStep(0, null, 0, along);
-        walk = addWalkStep(walk.meters, walk.lastPoint, 4, along); // jitter, ignored
-        assertEqual(walk.meters, 0);
-        walk = addWalkStep(walk.meters, walk.lastPoint, 30, along);
-        walk = addWalkStep(walk.meters, walk.lastPoint, 75, along);
-        assertEqual(walk.meters, 75);
+      // Fake GPS tracks: positions in meters east/north of a campus point, with
+      // random noise from a fixed seed so the tests always see the same track.
+      function fakeTrack(mode, points, seed = 7) {
+        let state = seed;
+        const noise = (size) => {
+          state = (state * 1103515245 + 12345) % 2147483648;
+          return (state / 2147483648 * 2 - 1) * size;
+        };
+        const metersPerLat = 111320;
+        const metersPerLng = 111320 * Math.cos((40.11 * Math.PI) / 180);
+        let track = createTrack(mode);
+        for (const { east, north, noiseMeters, accuracy, seconds } of points) {
+          const reading = {
+            lat: 40.11 + (north + noise(noiseMeters)) / metersPerLat,
+            lng: -88.23 + (east + noise(noiseMeters)) / metersPerLng,
+            accuracy,
+            time: seconds * 1000,
+          };
+          track = addReading(track, reading, metersBetween);
+        }
+        return finishTrack(track, points[points.length - 1].seconds * 1000);
+      }
+      const walkLine = (fromEast, toEast, startSeconds, noiseMeters = 5) => {
+        const points = [];
+        for (let east = fromEast, seconds = startSeconds; east <= toEast; east += 2.8, seconds += 2) {
+          points.push({ east, north: 0, noiseMeters, accuracy: 8, seconds });
+        }
+        return points;
+      };
+
+      test("standing still with jittery GPS adds almost no distance, and counts as time stopped", () => {
+        const points = [];
+        for (let seconds = 0; seconds <= 120; seconds += 2) points.push({ east: 0, north: 0, noiseMeters: 8, accuracy: 10, seconds });
+        const result = fakeTrack("walk", points);
+        assertEqual(result.meters < 25, true);
+        assertEqual(result.stoppedSeconds >= 100, true);
+      });
+
+      test("a noisy 500 m walk measures within about 5% of 500 m", () => {
+        const result = fakeTrack("walk", walkLine(0, 500, 0));
+        assertEqual(Math.abs(result.meters - 500) <= 25, true);
+        assertEqual(result.stoppedSeconds, 0);
+      });
+
+      test("a one-minute stop in the middle of a walk is counted as time stopped", () => {
+        const first = walkLine(0, 200, 0);
+        const stopStart = first[first.length - 1].seconds + 2;
+        const stop = [];
+        for (let seconds = stopStart; seconds < stopStart + 60; seconds += 2) stop.push({ east: 200, north: 0, noiseMeters: 5, accuracy: 8, seconds });
+        const result = fakeTrack("walk", [...first, ...stop, ...walkLine(200, 400, stopStart + 60)]);
+        assertEqual(result.stoppedSeconds >= 45 && result.stoppedSeconds <= 75, true);
+        assertEqual(Math.abs(result.meters - 400) <= 25, true);
+      });
+
+      test("a GPS jump and a poor reading are thrown out", () => {
+        const points = [
+          { east: 0, north: 0, noiseMeters: 0, accuracy: 5, seconds: 0 },
+          { east: 150, north: 0, noiseMeters: 0, accuracy: 5, seconds: 2 }, // 75 m/s: a jump
+          { east: 0, north: 60, noiseMeters: 0, accuracy: 40, seconds: 4 }, // too inaccurate
+          { east: 6, north: 0, noiseMeters: 0, accuracy: 5, seconds: 6 },
+        ];
+        const result = fakeTrack("walk", points);
+        assertEqual(result.meters < 10, true);
       });
 
       test("a walk is on time if you arrive by the time class starts", () => {
@@ -89,13 +145,13 @@
         assertEqual(isOnTime(11 * 60 + 1, 11 * 60), false);
       });
 
-      test("your walking speed averages your real walks and leaves out bike rides, stops and tiny walks", () => {
+      test("your walking speed averages your real walks and leaves out bike rides, barely moving and tiny walks", () => {
         const minutes = (count) => count * 60;
         const walks = [
           { meters: 500, seconds: minutes(6) }, // about 3.1 mph
           { meters: null, routeMeters: 400, seconds: minutes(5) }, // location off: uses the route length
           { meters: 1500, seconds: minutes(3) }, // about 18.6 mph: a bike or bus, left out
-          { meters: 300, seconds: minutes(20) }, // about 0.6 mph: stopped somewhere, left out
+          { meters: 300, seconds: minutes(40) }, // about 0.3 mph: barely moved (a timer left running), left out
           { meters: 50, seconds: minutes(2) }, // too short, left out
           { meters: null, seconds: minutes(5) }, // no distance at all, left out
         ];
@@ -758,10 +814,10 @@
       });
 
       test("rides that don't look like riding don't count toward your bike speed", () => {
-        const walkedTheBike = { seconds: 600, meters: 700 }; // about 2.6 mph
+        const barelyMoved = { seconds: 600, meters: 300 }; // about 1.1 mph
         const gpsJump = { seconds: 120, meters: 1500 }; // about 28 mph
         const tooShort = { seconds: 40, meters: 200 };
-        const speed = bikingSpeed([realRide, realRide, walkedTheBike, gpsJump, tooShort]);
+        const speed = bikingSpeed([realRide, realRide, barelyMoved, gpsJump, tooShort]);
         assertEqual(speed.rides, 2);
         assertEqual(speed.isYours, false);
       });

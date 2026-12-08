@@ -379,8 +379,8 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
   let tick = null;
   let watchId = null;
   let arrival = null;
-  let walkedMeters = 0;
-  let lastPoint = null;
+  // The cleaned GPS readings: distance and time stopped (see gps-track.js).
+  let track = createTrack(mode);
   let metersLeft = null;
   let locationNote = "";
 
@@ -390,7 +390,9 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
 
   function showProgress() {
     const left = metersLeft === null ? "" : ` · ${Math.round(metersLeft)} m to go`;
-    readout.textContent = `${byBike ? "Riding" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${locationNote}`;
+    const { stoppedSeconds } = finishTrack(track, Date.now());
+    const stopped = stoppedSeconds > 0 ? ` · ${formatElapsed(stoppedSeconds)} stopped` : "";
+    readout.textContent = `${byBike ? "Riding" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${stopped}${locationNote}`;
   }
 
   function stopWatchingLocation() {
@@ -414,12 +416,16 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
     const onTime = to.isStartingPoint
       ? null
       : walkOnTimeResult(now.getHours() * 60 + now.getMinutes(), now.getDay(), to.days, toMinutes(to.time));
+    const { meters, stoppedSeconds } = finishTrack(track, Date.now());
     const save = byBike ? saveRide : saveWalk;
     save({
       from: classLabel(from),
       to: classLabel(to),
       seconds: Math.round(seconds),
-      meters: walkedMeters > 0 ? Math.round(walkedMeters) : null,
+      meters: meters > 0 ? Math.round(meters) : null,
+      // Time standing still (lights, crowds…). It still counts toward pace.
+      stoppedSeconds: Math.round(stoppedSeconds),
+      movingSeconds: Math.round(seconds - stoppedSeconds),
       // The route's length, used for your speed when location was off.
       routeMeters: Math.round(routeMeters),
       onTime,
@@ -429,8 +435,9 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       onTime === null
         ? `Saved, but not counted for on time since it wasn't near ${classLabel(to)}'s start.`
         : `${onTime ? "On time" : "Late"} for ${classLabel(to)}. Saved.`;
+    const stoppedNote = stoppedSeconds > 0 ? ` Includes ${formatElapsed(stoppedSeconds)} stopped.` : "";
     readout.textContent =
-      `${arrivedBy === "location" ? "You've arrived. " : ""}${compareWalk(predictedMinutes, seconds)} ${verdict}`;
+      `${arrivedBy === "location" ? "You've arrived. " : ""}${compareWalk(predictedMinutes, seconds)}${stoppedNote} ${verdict}`;
   }
 
   // Follows the phone's location: adds up distance walked, shows how far is
@@ -441,14 +448,14 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       return;
     }
     arrival = { closeReadings: 0, arrived: false };
-    walkedMeters = 0;
-    lastPoint = null;
+    track = createTrack(mode);
     metersLeft = null;
     watchId = navigator.geolocation.watchPosition(
       (position) => {
         if (tick === null) return; // a reading that arrives after the walk ended
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
-        ({ meters: walkedMeters, lastPoint } = addWalkStep(walkedMeters, lastPoint, point, metersBetween));
+        const reading = { ...point, accuracy: position.coords.accuracy, time: position.timestamp };
+        track = addReading(track, reading, metersBetween);
         metersLeft = metersBetween(point, destination);
         arrival = arrivalStep(arrival, metersLeft);
         locationNote = "";

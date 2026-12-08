@@ -15,8 +15,6 @@ const ARRIVAL_RADIUS_METERS = 50;
 // How many readings in a row must be inside that radius, so one jumpy reading
 // can't stop the timer early.
 const ARRIVAL_READINGS_NEEDED = 2;
-// Moves smaller than this are treated as the location jittering, not walking.
-const MIN_STEP_METERS = 10;
 
 // Takes the arrival state and the latest distance to the building, and returns
 // the new state: how many readings in a row were close, and whether you've arrived.
@@ -45,15 +43,6 @@ function locationProblemText(errorCode, isSecurePage) {
     return `Your device couldn't find your location. Check that Location is on in your phone's settings, ${fallback}`;
   }
   return "Still finding your location…";
-}
-
-// Adds a new reading to the distance walked so far. Returns the new total and
-// the point to measure the next step from (small jittery moves are skipped).
-function addWalkStep(walked, lastPoint, point, measure) {
-  if (lastPoint === null) return { meters: walked, lastPoint: point };
-  const step = measure(lastPoint, point);
-  if (step < MIN_STEP_METERS) return { meters: walked, lastPoint };
-  return { meters: walked + step, lastPoint: point };
 }
 
 // ---- Saved walks ----
@@ -106,10 +95,11 @@ const METERS_PER_SECOND_TO_MPH = 2.23694;
 // Walks too short to say much about your pace are left out of your speed.
 const MIN_SPEED_WALK_SECONDS = 60;
 const MIN_SPEED_WALK_METERS = 100;
-// Faster than this you were probably on a bike or bus; slower, you probably
-// stopped somewhere on the way. Either way it isn't your walking pace.
+// Faster than this you were probably on a bike or bus. Stops count toward pace
+// (waits are part of a route), so the lower limit only drops trips where you
+// barely moved, like a timer left running.
 const MAX_WALKING_MPH = 6;
-const MIN_WALKING_MPH = 1;
+const MIN_WALKING_MPH = 0.5;
 
 // How far a walk went: what the phone's location measured, or the app's walking
 // route when location was off.

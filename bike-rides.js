@@ -9,9 +9,10 @@ function parseRides(json) {
 
 // One or two rides could be an unusual day, so your own speed waits for three.
 const MIN_PACE_RIDES = 3;
-// Slower than this you probably walked the bike part of the way; faster, the
-// location probably jumped. Either way it isn't your riding speed.
-const MIN_RIDING_MPH = 3;
+// Stops count toward speed (lights and waits are part of a ride), so slower
+// than this only drops trips where you barely moved; faster, the location
+// probably jumped. Either way it isn't your riding speed.
+const MIN_RIDING_MPH = 1.5;
 const MAX_RIDING_MPH = 20;
 
 // Your door-to-door bike speed (unlocking and locking up included, since the
