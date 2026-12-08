@@ -53,11 +53,13 @@ const BUSY_PEAKS = {
 const WEEKEND_BUSY_FACTOR = 0.6;
 
 // The levels shown on the map, from emptiest to fullest.
+// Each level has a symbol as well as a color, so the map doesn't rely on color
+// alone (red and green look alike to many people with color blindness).
 const CROWD_LEVELS = {
-  open: { label: "Plenty of room", color: "#16a34a" },
-  filling: { label: "Filling up", color: "#ca8a04" },
-  packed: { label: "Packed", color: "#dc2626" },
-  closed: { label: "Closed", color: "#94a3b8" },
+  open: { label: "Plenty of room", color: "#16a34a", symbol: "✓" },
+  filling: { label: "Filling up", color: "#ca8a04", symbol: "~" },
+  packed: { label: "Packed", color: "#dc2626", symbol: "✕" },
+  closed: { label: "Closed", color: "#94a3b8", symbol: "–" },
 };
 
 // Turns a clock time into the spot's 0–30 hour scale, so 1 AM counts as 25.

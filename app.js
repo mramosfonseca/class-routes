@@ -1581,6 +1581,20 @@ function showSpotOnMap(spotId) {
   marker.openPopup();
 }
 
+// A study spot's dot on the map: a circle in its crowd level's color with the
+// level's symbol inside, sized by radius. Spots you added get a dashed outline.
+// They sit under the class pins (zIndexOffset).
+function spotMarkerOptions(levelName, radius, isAdded) {
+  const level = CROWD_LEVELS[levelName];
+  const size = Math.round(radius * 2);
+  const icon = L.divIcon({
+    className: `spot-icon${isAdded ? " added" : ""}`,
+    html: `<span style="background:${level.color};font-size:${Math.round(size * 0.6)}px" aria-hidden="true">${level.symbol}</span>`,
+    iconSize: [size, size],
+  });
+  return { icon, zIndexOffset: -1000, keyboard: false };
+}
+
 function renderSpots() {
   const hour = selectedSpotHour();
   spotLayer.clearLayers();
@@ -1591,13 +1605,7 @@ function renderSpots() {
     if (!spotMatchesFilters(spot, status)) continue;
     // Bigger spots get slightly bigger dots, so the huge libraries stand out.
     const radius = 7 + Math.min(6, Math.sqrt(spot.seats) / 5);
-    const marker = L.circleMarker([spot.lat, spot.lng], {
-      radius,
-      color: "#ffffff",
-      weight: 2,
-      fillColor: CROWD_LEVELS[status.level].color,
-      fillOpacity: 0.9,
-    })
+    const marker = L.marker([spot.lat, spot.lng], spotMarkerOptions(status.level, radius, false))
       .bindPopup(spotPopup(spot, status))
       .bindTooltip(`${escapeHtml(spot.name)}: ${CROWD_LEVELS[status.level].label}`)
       .addTo(spotLayer);
@@ -1645,15 +1653,7 @@ function renderAddedSpots() {
   const hour = selectedSpotHour();
   for (const spot of addedSpots) {
     const view = addedSpotView(spot, hour);
-    const level = CROWD_LEVELS[view.levelName];
-    const marker = L.circleMarker([spot.lat, spot.lng], {
-      radius: 9,
-      color: "#0f172a",
-      weight: 2,
-      dashArray: "3 3",
-      fillColor: level.color,
-      fillOpacity: 0.9,
-    })
+    const marker = L.marker([spot.lat, spot.lng], spotMarkerOptions(view.levelName, 9, true))
       .bindPopup(addedSpotPopup(spot, view))
       .bindTooltip(`${escapeHtml(spot.name)}: ${addedSpotFullness(view)} (added by you)`)
       .addTo(spotLayer);
@@ -1834,7 +1834,7 @@ function setUpSpotControls() {
   const legend = document.getElementById("spot-legend");
   for (const level of Object.values(CROWD_LEVELS)) {
     const item = document.createElement("li");
-    item.innerHTML = `<span class="swatch" style="background:${level.color}"></span>${level.label}`;
+    item.innerHTML = `<span class="swatch symbol" style="background:${level.color}" aria-hidden="true">${level.symbol}</span>${level.label}`;
     legend.appendChild(item);
   }
   const diningItem = document.createElement("li");
