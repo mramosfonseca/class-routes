@@ -718,8 +718,38 @@ button.secondary {
 
 .added-spot {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: 0 8px;
+}
+
+/* Share the first row with Remove; the Info dropdown wraps onto its own row. */
+.added-spot .spot-item {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+/* A spot's Info dropdown, under its name in the Study spots lists. */
+.spot-info {
+  flex-basis: 100%;
+  margin: -2px 0 10px 12px;
+  font-size: 0.9rem;
+}
+
+.spot-info summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 4px 0;
+}
+
+.spot-info .spot-details li span {
+  color: var(--muted);
+}
+
+.spot-info .spot-details li strong {
+  text-align: right;
+  font-weight: 600;
 }
 
 .spot-edit {

@@ -1125,9 +1125,6 @@ function howFullEditor(spotId, percent, canReset, isOpen) {
 // or correct them. Blank boxes mean "not known"; for built-in spots the seat
 // count the app already has shows as a hint in its box.
 function detailsEditor(spotId, details, known) {
-  const list = describeSpotDetails(details, known)
-    .map(([label, text]) => `<li><span>${label}</span><strong>${escapeHtml(text)}</strong></li>`)
-    .join("");
   const boxes = SPOT_DETAIL_FIELDS.map((field) => {
     const { label, min, max } = SPOT_DETAIL_LIMITS[field];
     const hint = field === "seats" && known.seats ? ` placeholder="${known.seats}"` : "";
@@ -1137,7 +1134,7 @@ function detailsEditor(spotId, details, known) {
     );
   }).join("");
   const fields =
-    `<ul class="spot-details">${list}</ul>` +
+    infoListHtml(describeSpotDetails(details, known)) +
     `<div class="details-row">${boxes}</div>` +
     `<p class="editor-note">Leave a box blank if you don't know.</p>`;
   return spotEditor("details", spotId, "Details", fields, Object.keys(details).length > 0, false);
@@ -1229,6 +1226,66 @@ function hoursText(hours) {
   return hours ? `Open ${formatSpotHour(hours.open)}–${formatSpotHour(hours.close)}` : "Hours not set";
 }
 
+// A list of [label, text] pairs as "label … value" rows. Used by a popup's
+// Details section and by the Info dropdowns in the spot lists.
+function infoListHtml(rows) {
+  const items = rows.map(([label, text]) => `<li><span>${label}</span><strong>${escapeHtml(text)}</strong></li>`).join("");
+  return `<ul class="spot-details">${items}</ul>`;
+}
+
+// What kind of spot it is: "Library · Quiet · Outlets · Food allowed". Used by
+// the popup and the Info dropdown.
+function spotFeatures(spot) {
+  const features = [SPOT_TYPE_LABELS[spot.type], spot.quiet ? "Quiet" : "Lively", spot.outlets ? "Outlets" : "No outlets"];
+  if (spot.food) features.push("Food allowed");
+  return features.join(" · ");
+}
+
+// Everything the app knows about a built-in spot at the chosen day and time,
+// as [label, text] pairs for its Info dropdown.
+function spotInfoRows(spot, status) {
+  const hours = spotHoursOn(spot, selectedDay);
+  const level = CROWD_LEVELS[status.level].label;
+  const howFull =
+    status.level === "closed"
+      ? `${level} · opens ${formatSpotHour(hours.open)}`
+      : `${level} · ${status.percentFull}% full · ${status.freeSeats} of ${spot.seats} seats free`;
+  const rows = [["How full", howFull]];
+  if (status.reportCount !== null) rows.push(["Prediction", describePrediction(status.reportCount, selectedDay)]);
+  rows.push(
+    [`${DAY_LONG[selectedDay]} hours`, hoursText(hours)],
+    ["Kind", spotFeatures(spot)],
+    ...describeSpotDetails(editedDetails[spot.id] ?? {}, { seats: spot.defaultSeats, hasOutlets: spot.defaultOutlets }),
+    ["About", spot.note],
+  );
+  return rows;
+}
+
+// The same for a spot you added, which only knows what you told it.
+function addedSpotInfoRows(spot, view) {
+  const rows = [["How full", addedSpotFullness(view)]];
+  if (view.reportCount !== null) rows.push(["Prediction", describePrediction(view.reportCount, selectedDay)]);
+  rows.push(["Hours", hoursText(editedHours[spot.id])], ...describeSpotDetails(editedDetails[spot.id] ?? {}));
+  return rows;
+}
+
+// Spot ids whose Info dropdown is open, so they stay open when the lists are
+// redrawn (for example when the time changes).
+const openSpotInfo = new Set();
+
+// An "Info" dropdown under a spot in a list.
+function spotInfoDropdown(spotId, rows) {
+  const info = document.createElement("details");
+  info.className = "spot-info";
+  info.open = openSpotInfo.has(spotId);
+  info.innerHTML = `<summary>Info</summary>${infoListHtml(rows)}`;
+  info.addEventListener("toggle", () => {
+    if (info.open) openSpotInfo.add(spotId);
+    else openSpotInfo.delete(spotId);
+  });
+  return info;
+}
+
 function spotPopup(spot, status) {
   const level = CROWD_LEVELS[status.level];
   const hours = spotHoursOn(spot, selectedDay);
@@ -1237,8 +1294,6 @@ function spotPopup(spot, status) {
     status.level === "closed"
       ? `Opens ${formatSpotHour(hours.open)}`
       : `${status.freeSeats} of ${spot.seats} seats free · ${status.percentFull}% full${setByYou}`;
-  const features = [SPOT_TYPE_LABELS[spot.type], spot.quiet ? "Quiet" : "Lively", spot.outlets ? "Outlets" : "No outlets"];
-  if (spot.food) features.push("Food allowed");
   const followsWeek = spot.weeklyHours && !spot.hasEditedHours;
   const hoursNote = editedHours[spot.id] ? " (edited)" : followsWeek ? ` on ${DAY_LONG[selectedDay]}s (varies by day)` : "";
   // While closed there is no current percent, so the slider starts in the middle.
@@ -1247,7 +1302,7 @@ function spotPopup(spot, status) {
     `<strong>${escapeHtml(spot.name)}</strong><br>` +
     `<span style="color:${level.color};font-weight:600">${level.label}</span> · ${seats}<br>` +
     predictionNote(status) +
-    `<small>${features.join(" · ")} · ${hoursText(hours)}${hoursNote}</small>` +
+    `<small>${spotFeatures(spot)} · ${hoursText(hours)}${hoursNote}</small>` +
     `<p class="spot-note">${escapeHtml(spot.note)}</p>` +
     popupEditors(spot.id, {
       hours,
@@ -1541,7 +1596,7 @@ function renderSpots() {
       `<span>${level.label}${status.level === "closed" ? "" : ` · ${status.freeSeats} seats free`}</span>` +
       `<span>${SPOT_TYPE_LABELS[spot.type]}${spot.quiet ? " · Quiet" : ""}${spot.outlets ? " · Outlets" : ""}</span>`;
     button.addEventListener("click", () => showSpotOnMap(spot.id));
-    item.appendChild(button);
+    item.append(button, spotInfoDropdown(spot.id, spotInfoRows(spot, status)));
     list.appendChild(item);
   }
 }
@@ -1602,7 +1657,7 @@ function renderAddedSpots() {
       }
       renderSpots();
     });
-    item.append(button, removeButton);
+    item.append(button, removeButton, spotInfoDropdown(spot.id, addedSpotInfoRows(spot, view)));
     list.appendChild(item);
   }
 }
