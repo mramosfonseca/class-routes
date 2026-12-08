@@ -955,12 +955,27 @@ function sharedScheduleDayHtml(shared, day, placement) {
 
 // The Week view shows your own classes and blocks, plus a schedule someone
 // shared with you while it's showing.
+// The day the phone's Week view was last swiped to, so redrawing the week (for
+// example after an edit) doesn't jump away from where you swiped.
+let weekScrolledToDay = null;
+
+// On phones, swipes the Week view so the picked day is at the left edge.
+// Does nothing while the Week view is hidden; showView calls it when it opens.
+function scrollWeekToSelectedDay() {
+  const week = document.getElementById("week");
+  if (!PHONE_SCREEN.matches || week.hidden) return;
+  const firstDay = WEEK_ORDER[firstVisibleWeekIndex(WEEK_ORDER, selectedDay)];
+  const dayName = week.querySelector(`.week-day-name[data-day="${firstDay}"]`);
+  const hourColumn = week.querySelector(".week-header > div");
+  week.scrollLeft = dayName.offsetLeft - hourColumn.offsetWidth;
+  weekScrolledToDay = selectedDay;
+}
+
 function renderWeek() {
   const week = document.getElementById("week");
   const today = new Date().getDay();
-  // On phones only three days fit, starting at the day picked above.
-  const days = weekDaysToShow(WEEK_ORDER, selectedDay, PHONE_SCREEN.matches);
-  week.style.setProperty("--week-days", days.length);
+  // Every day is drawn; on phones they sit in a row you swipe through.
+  const days = WEEK_ORDER;
   let html = '<div class="week-header"><div></div>';
   for (const day of days) {
     const classNames = ["week-day-name"];
@@ -1032,6 +1047,7 @@ function renderWeek() {
       showView("map");
     });
   });
+  if (weekScrolledToDay !== selectedDay) scrollWeekToSelectedDay();
 }
 
 function showClassDetails(entry) {
@@ -1854,6 +1870,7 @@ function showView(view) {
       week.scrollTop = FIRST_VISIBLE_HOUR * HOUR_HEIGHT_PX;
       week.dataset.scrolled = "true";
     }
+    if (weekScrolledToDay !== selectedDay) scrollWeekToSelectedDay();
   }
 }
 

@@ -516,11 +516,12 @@ button.remove {
   background: var(--panel);
 }
 
-/* --week-days is set by app.js: 7 normally, 3 on phones. */
+/* All seven days side by side; on phones they become a row you swipe through
+   (see the max-width: 599px block). */
 .week-header,
 .week-body {
   display: grid;
-  grid-template-columns: var(--hour-column, 56px) repeat(var(--week-days, 7), minmax(0, 1fr));
+  grid-template-columns: var(--hour-column, 56px) repeat(7, minmax(0, 1fr));
 }
 
 .week-header {
@@ -1300,6 +1301,35 @@ button.danger {
   .week-hour-label {
     font-size: 0.7rem;
     padding-right: 4px;
+  }
+
+  /* Swipe through days: all seven days in a row, three on screen at a time
+     (PHONE_WEEK_DAYS in week-view.js), snapping to the start of a day. The
+     hour labels and the corner above them stay put on the left. */
+  .week {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: var(--hour-column);
+  }
+
+  .week-header,
+  .week-body {
+    grid-template-columns: var(--hour-column) repeat(7, calc((100vw - var(--hour-column)) / 3));
+    /* As wide as all seven days, so the sticky hour labels have room to stay put
+       (a sticky item can't leave its parent's box). */
+    width: max-content;
+  }
+
+  .week-day {
+    scroll-snap-align: start;
+  }
+
+  .week-header > div:first-child,
+  .week-hours {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--panel);
   }
 
   /* Switch C: the side panel (classes, walks, study spots) gets its own List

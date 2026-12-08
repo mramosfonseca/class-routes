@@ -13,22 +13,22 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=a5938a0"></script>
-    <script src="study-spots.js?v=a5938a0"></script>
-    <script src="added-spots.js?v=a5938a0"></script>
-    <script src="buildings.js?v=a5938a0"></script>
-    <script src="friends.js?v=a5938a0"></script>
-    <script src="leaderboard.js?v=a5938a0"></script>
-    <script src="custom-blocks.js?v=a5938a0"></script>
-    <script src="dining-halls.js?v=a5938a0"></script>
-    <script src="week-view.js?v=a5938a0"></script>
-    <script src="spot-reports.js?v=a5938a0"></script>
-    <script src="spot-details.js?v=a5938a0"></script>
-    <script src="share-links.js?v=a5938a0"></script>
-    <script src="trip-planner.js?v=a5938a0"></script>
-    <script src="bike-rides.js?v=a5938a0"></script>
-    <script src="bike-paths.js?v=a5938a0"></script>
-    <script src="bike-map.js?v=a5938a0"></script>
+    <script src="walk-timer.js?v=0e856c6"></script>
+    <script src="study-spots.js?v=0e856c6"></script>
+    <script src="added-spots.js?v=0e856c6"></script>
+    <script src="buildings.js?v=0e856c6"></script>
+    <script src="friends.js?v=0e856c6"></script>
+    <script src="leaderboard.js?v=0e856c6"></script>
+    <script src="custom-blocks.js?v=0e856c6"></script>
+    <script src="dining-halls.js?v=0e856c6"></script>
+    <script src="week-view.js?v=0e856c6"></script>
+    <script src="spot-reports.js?v=0e856c6"></script>
+    <script src="spot-details.js?v=0e856c6"></script>
+    <script src="share-links.js?v=0e856c6"></script>
+    <script src="trip-planner.js?v=0e856c6"></script>
+    <script src="bike-rides.js?v=0e856c6"></script>
+    <script src="bike-paths.js?v=0e856c6"></script>
+    <script src="bike-map.js?v=0e856c6"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -406,14 +406,13 @@
         }
       });
 
-      test("on phones the Week view shows three days starting at the picked day", () => {
+      test("on phones the Week view swipes to the picked day, stopping at Sunday", () => {
         const order = [1, 2, 3, 4, 5, 6, 0];
-        assertEqual(weekDaysToShow(order, 3, false).join(","), "1,2,3,4,5,6,0");
-        assertEqual(weekDaysToShow(order, 1, true).join(","), "1,2,3");
-        assertEqual(weekDaysToShow(order, 4, true).join(","), "4,5,6");
-        // Near the end of the week it shifts back so three days still show.
-        assertEqual(weekDaysToShow(order, 6, true).join(","), "5,6,0");
-        assertEqual(weekDaysToShow(order, 0, true).join(","), "5,6,0");
+        assertEqual(firstVisibleWeekIndex(order, 1), 0); // Mon, Tue, Wed
+        assertEqual(firstVisibleWeekIndex(order, 4), 3); // Thu, Fri, Sat
+        // Near the end of the week it stops at Sunday so three days still show.
+        assertEqual(firstVisibleWeekIndex(order, 6), 4); // Fri, Sat, Sun
+        assertEqual(firstVisibleWeekIndex(order, 0), 4);
       });
 
       const sharedSpot = { id: "added-1", name: "Café Kopi ☕ upstairs", percentFull: 40, lat: 40.1101, lng: -88.2295 };
