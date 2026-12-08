@@ -8,8 +8,8 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
     />
-    <link rel="stylesheet" href="style.css?v=b1d95c7" />
-    <script src="theme.js?v=b1d95c7"></script>
+    <link rel="stylesheet" href="style.css?v=9307d89" />
+    <script src="theme.js?v=9307d89"></script>
   </head>
   <body>
     <header>
@@ -117,11 +117,11 @@
         <div id="spot-bar" class="spot-bar">
           <label class="spot-toggle" for="spot-time">Study spots at</label>
           <input id="spot-time" type="time" step="60" />
-          <button id="spot-now" type="button" class="secondary">Now</button>
+          <button id="spot-now" type="button" class="secondary" title="Set the study spot time to right now">Now</button>
           <button id="show-predicted" type="button" class="secondary predicted-toggle" aria-pressed="false" title="Color study spots by what your reports predict for this day and time">
             📈 Predicted
           </button>
-          <label class="spot-toggle travel-select">
+          <label class="spot-toggle travel-select" title="Choose walking or biking for route times">
             Get around by
             <select id="travel-mode-select">
               <option value="walk">🚶 Walk</option>
@@ -133,7 +133,7 @@
             🚲 Bike paths
             <span id="bike-paths-hint" class="bike-paths-hint" hidden>(zoom in to see)</span>
           </label>
-          <button id="trip-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="trip-panel">
+          <button id="trip-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="trip-panel" title="Type two places to see the walking or biking time between them">
             ⏱ Time between two points
           </button>
           <ul id="spot-legend" class="spot-legend" aria-label="Study spot colors"></ul>
@@ -141,7 +141,7 @@
         <div id="map" class="map" aria-label="Campus map with walking routes and study spots"></div>
         <!-- Moved into the map's top-right corner by app.js when the page loads. -->
         <div id="add-spot-control" class="add-spot-control">
-          <button id="add-spot-toggle" type="button" aria-expanded="false" aria-controls="add-spot-form">
+          <button id="add-spot-toggle" type="button" aria-expanded="false" aria-controls="add-spot-form" title="Add your own study spot by tapping its location on the map">
             + Add a study spot
           </button>
           <form id="add-spot-form" class="add-spot-form" novalidate hidden>
@@ -272,22 +272,22 @@
       </dialog>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="buildings.js?v=b1d95c7"></script>
-    <script src="walk-timer.js?v=b1d95c7"></script>
-    <script src="study-spots.js?v=b1d95c7"></script>
-    <script src="added-spots.js?v=b1d95c7"></script>
-    <script src="friends.js?v=b1d95c7"></script>
-    <script src="leaderboard.js?v=b1d95c7"></script>
-    <script src="custom-blocks.js?v=b1d95c7"></script>
-    <script src="dining-halls.js?v=b1d95c7"></script>
-    <script src="week-view.js?v=b1d95c7"></script>
-    <script src="spot-reports.js?v=b1d95c7"></script>
-    <script src="spot-details.js?v=b1d95c7"></script>
-    <script src="share-links.js?v=b1d95c7"></script>
-    <script src="trip-planner.js?v=b1d95c7"></script>
-    <script src="bike-rides.js?v=b1d95c7"></script>
-    <script src="bike-paths.js?v=b1d95c7"></script>
-    <script src="bike-map.js?v=b1d95c7"></script>
-    <script src="app.js?v=b1d95c7"></script>
+    <script src="buildings.js?v=9307d89"></script>
+    <script src="walk-timer.js?v=9307d89"></script>
+    <script src="study-spots.js?v=9307d89"></script>
+    <script src="added-spots.js?v=9307d89"></script>
+    <script src="friends.js?v=9307d89"></script>
+    <script src="leaderboard.js?v=9307d89"></script>
+    <script src="custom-blocks.js?v=9307d89"></script>
+    <script src="dining-halls.js?v=9307d89"></script>
+    <script src="week-view.js?v=9307d89"></script>
+    <script src="spot-reports.js?v=9307d89"></script>
+    <script src="spot-details.js?v=9307d89"></script>
+    <script src="share-links.js?v=9307d89"></script>
+    <script src="trip-planner.js?v=9307d89"></script>
+    <script src="bike-rides.js?v=9307d89"></script>
+    <script src="bike-paths.js?v=9307d89"></script>
+    <script src="bike-map.js?v=9307d89"></script>
+    <script src="app.js?v=9307d89"></script>
   </body>
 </html>
