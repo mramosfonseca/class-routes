@@ -25,6 +25,28 @@ function arrivalStep(state, metersToBuilding) {
   return { closeReadings, arrived: closeReadings >= ARRIVAL_READINGS_NEEDED };
 }
 
+// The browser's reasons for not giving a location (GeolocationPositionError codes).
+const LOCATION_BLOCKED = 1;
+const LOCATION_UNAVAILABLE = 2;
+const LOCATION_TIMED_OUT = 3;
+
+// What to tell someone when their location can't be used, in plain words and
+// without blaming them. It only uses the browser's reason, never a position,
+// and it never pushes: the timer keeps working with I've arrived either way.
+// isSecurePage is false on plain http pages (other than localhost), where
+// browsers refuse location no matter what the person chose.
+function locationProblemText(errorCode, isSecurePage) {
+  const fallback = "or tap I've arrived when you get there.";
+  if (!isSecurePage) return `Location only works on secure (https) pages, so tap I've arrived when you get there.`;
+  if (errorCode === LOCATION_BLOCKED) {
+    return `Location is blocked for this site. To allow it, tap the icon next to the web address, turn on Location and start again, ${fallback}`;
+  }
+  if (errorCode === LOCATION_UNAVAILABLE) {
+    return `Your device couldn't find your location. Check that Location is on in your phone's settings, ${fallback}`;
+  }
+  return "Still finding your location…";
+}
+
 // Adds a new reading to the distance walked so far. Returns the new total and
 // the point to measure the next step from (small jittery moves are skipped).
 function addWalkStep(walked, lastPoint, point, measure) {

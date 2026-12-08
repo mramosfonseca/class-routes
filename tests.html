@@ -13,22 +13,22 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=aae0689"></script>
-    <script src="study-spots.js?v=aae0689"></script>
-    <script src="added-spots.js?v=aae0689"></script>
-    <script src="buildings.js?v=aae0689"></script>
-    <script src="friends.js?v=aae0689"></script>
-    <script src="leaderboard.js?v=aae0689"></script>
-    <script src="custom-blocks.js?v=aae0689"></script>
-    <script src="dining-halls.js?v=aae0689"></script>
-    <script src="week-view.js?v=aae0689"></script>
-    <script src="spot-reports.js?v=aae0689"></script>
-    <script src="spot-details.js?v=aae0689"></script>
-    <script src="share-links.js?v=aae0689"></script>
-    <script src="trip-planner.js?v=aae0689"></script>
-    <script src="bike-rides.js?v=aae0689"></script>
-    <script src="bike-paths.js?v=aae0689"></script>
-    <script src="bike-map.js?v=aae0689"></script>
+    <script src="walk-timer.js?v=e8085fb"></script>
+    <script src="study-spots.js?v=e8085fb"></script>
+    <script src="added-spots.js?v=e8085fb"></script>
+    <script src="buildings.js?v=e8085fb"></script>
+    <script src="friends.js?v=e8085fb"></script>
+    <script src="leaderboard.js?v=e8085fb"></script>
+    <script src="custom-blocks.js?v=e8085fb"></script>
+    <script src="dining-halls.js?v=e8085fb"></script>
+    <script src="week-view.js?v=e8085fb"></script>
+    <script src="spot-reports.js?v=e8085fb"></script>
+    <script src="spot-details.js?v=e8085fb"></script>
+    <script src="share-links.js?v=e8085fb"></script>
+    <script src="trip-planner.js?v=e8085fb"></script>
+    <script src="bike-rides.js?v=e8085fb"></script>
+    <script src="bike-paths.js?v=e8085fb"></script>
+    <script src="bike-map.js?v=e8085fb"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -631,6 +631,20 @@
         assertEqual(decodeSchedule(tampered, knownBuilding, sent), null);
         const noName = encodeSchedule({ ...mySchedule, name: "   " }, sent);
         assertEqual(decodeSchedule(noName, knownBuilding, sent).name, "A friend");
+      });
+
+      test("location problems get a clear message that never shows a position", () => {
+        const blocked = locationProblemText(LOCATION_BLOCKED, true);
+        assertEqual(blocked.startsWith("Location is blocked for this site."), true);
+        assertEqual(blocked.includes("I've arrived"), true); // the timer still works without location
+        assertEqual(locationProblemText(LOCATION_UNAVAILABLE, true).startsWith("Your device couldn't find your location."), true);
+        assertEqual(locationProblemText(LOCATION_TIMED_OUT, true), "Still finding your location…");
+        // On a plain http page the browser refuses location whatever was chosen.
+        assertEqual(locationProblemText(LOCATION_BLOCKED, false).startsWith("Location only works on secure (https) pages"), true);
+        // Only words, no numbers: no coordinates can end up in the message.
+        for (const code of [LOCATION_BLOCKED, LOCATION_UNAVAILABLE, LOCATION_TIMED_OUT]) {
+          assertEqual(/\d/.test(locationProblemText(code, true)), false);
+        }
       });
 
       test("bike path points unpack from first point plus changes", () => {

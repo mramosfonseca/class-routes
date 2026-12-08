@@ -456,10 +456,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
         else showProgress();
       },
       (error) => {
-        locationNote =
-          error.code === error.PERMISSION_DENIED
-            ? " · Location is off, so tap I've arrived when you get there."
-            : " · Still finding your location…";
+        locationNote = ` · ${locationProblemText(error.code, window.isSecureContext)}`;
         showProgress();
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
