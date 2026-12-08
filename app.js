@@ -39,6 +39,12 @@ const map = L.map("map", {
   maxBounds: CHAMPAIGN_COUNTY_BOUNDS,
   maxBoundsViscosity: 1.0,
   minZoom: 10,
+  // A trackpad swipe sends dozens of small scroll events; these make it take
+  // more scrolling per zoom level and gather a burst before zooming, so one
+  // swipe doesn't jump several levels. A mouse wheel still zooms at least one
+  // level per notch, and touch pinching doesn't use these.
+  wheelPxPerZoomLevel: 150,
+  wheelDebounceTime: 100,
 }).setView([40.1085, -88.2272], 16);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
