@@ -1846,7 +1846,7 @@ function setUpSpotControls() {
 }
 
 // Each view's tab and the parts of the page that belong to it.
-// The List tab (Switch C) only shows on phones, where it shows the side panel
+// The Study/Routes tab (Switch C) only shows on phones, where it shows the side panel
 // that style.css hides on every other tab. It keeps the map's parts turned on
 // and lets the phone styles hide them, so if the screen becomes wide while on
 // List, the map is still there beside the panel.
@@ -1863,7 +1863,7 @@ function showView(view) {
     document.getElementById(tab).setAttribute("aria-selected", String(name === view));
     for (const part of parts) document.getElementById(part).hidden = !shownParts.includes(part);
   }
-  // style.css uses this to show the side panel only on the List tab on phones.
+  // style.css uses this to show the side panel only on the Study/Routes tab on phones.
   document.body.dataset.view = view;
   if (view === "map") {
     map.invalidateSize();
