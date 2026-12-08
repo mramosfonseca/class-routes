@@ -4,7 +4,8 @@
 
 // Below this zoom the whole campus is on screen and the lines become a tangle.
 const BIKE_PATHS_MIN_ZOOM = 15;
-const BIKE_PATH_COLOR = "#0d9488";
+// Fuchsia: not used by any class color, crowd level or the amber walkways.
+const BIKE_PATH_COLOR = "#c026d3";
 // Thin and see-through so street names show underneath. Paths away from
 // traffic are solid; lanes on a street are dashed.
 const BIKE_PATH_STYLES = {
