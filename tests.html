@@ -13,24 +13,25 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=56c4306"></script>
-    <script src="gps-track.js?v=56c4306"></script>
-    <script src="record.js?v=56c4306"></script>
-    <script src="study-spots.js?v=56c4306"></script>
-    <script src="added-spots.js?v=56c4306"></script>
-    <script src="buildings.js?v=56c4306"></script>
-    <script src="friends.js?v=56c4306"></script>
-    <script src="leaderboard.js?v=56c4306"></script>
-    <script src="custom-blocks.js?v=56c4306"></script>
-    <script src="dining-halls.js?v=56c4306"></script>
-    <script src="week-view.js?v=56c4306"></script>
-    <script src="spot-reports.js?v=56c4306"></script>
-    <script src="spot-details.js?v=56c4306"></script>
-    <script src="share-links.js?v=56c4306"></script>
-    <script src="trip-planner.js?v=56c4306"></script>
-    <script src="bike-rides.js?v=56c4306"></script>
-    <script src="bike-paths.js?v=56c4306"></script>
-    <script src="bike-map.js?v=56c4306"></script>
+    <script src="walk-timer.js?v=503e48b"></script>
+    <script src="gps-track.js?v=503e48b"></script>
+    <script src="record.js?v=503e48b"></script>
+    <script src="buffers.js?v=503e48b"></script>
+    <script src="study-spots.js?v=503e48b"></script>
+    <script src="added-spots.js?v=503e48b"></script>
+    <script src="buildings.js?v=503e48b"></script>
+    <script src="friends.js?v=503e48b"></script>
+    <script src="leaderboard.js?v=503e48b"></script>
+    <script src="custom-blocks.js?v=503e48b"></script>
+    <script src="dining-halls.js?v=503e48b"></script>
+    <script src="week-view.js?v=503e48b"></script>
+    <script src="spot-reports.js?v=503e48b"></script>
+    <script src="spot-details.js?v=503e48b"></script>
+    <script src="share-links.js?v=503e48b"></script>
+    <script src="trip-planner.js?v=503e48b"></script>
+    <script src="bike-rides.js?v=503e48b"></script>
+    <script src="bike-paths.js?v=503e48b"></script>
+    <script src="bike-map.js?v=503e48b"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -720,6 +721,18 @@
         assertEqual(nearestPlaceName({ lat: 40.13, lng: -88.2269 }, places, metersBetween), "Somewhere");
         assertEqual(shouldRemindToStop({ stillSince: 0 }, 10 * 60 * 1000), true);
         assertEqual(shouldRemindToStop({ stillSince: null }, 10 * 60 * 1000), false);
+      });
+
+      test("weather buffers add a share of the trip, at least a minute, and none by default", () => {
+        assertEqual(parseBufferChoice('"rain"'), "rain");
+        assertEqual(parseBufferChoice('"hail"'), "none");
+        assertEqual(parseBufferChoice(null), "none");
+        assertEqual(bufferMinutes(20, "rain"), 3); // 15% of 20
+        assertEqual(bufferMinutes(20, "snow"), 6); // 30% of 20
+        assertEqual(bufferMinutes(2, "rain"), 1); // short walks still get a minute
+        assertEqual(bufferMinutes(20, "none"), 0);
+        assertEqual(bufferNote(3, "rain"), " · includes 3 min extra (rain)");
+        assertEqual(bufferNote(0, "none"), "");
       });
 
       test("bike path points unpack from first point plus changes", () => {

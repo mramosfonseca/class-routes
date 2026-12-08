@@ -8,6 +8,7 @@ const WALKS_STORAGE_KEY = "class-routes.walks";
 const RIDES_STORAGE_KEY = "class-routes.rides";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
 const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
+const TRAVEL_BUFFER_STORAGE_KEY = "class-routes.travel-buffer";
 const STARTING_POINT_STORAGE_KEY = "class-routes.starting-point";
 const SPOT_REPORTS_STORAGE_KEY = "class-routes.spot-reports";
 const MINUTES_FROM_ENTRANCE_TO_ROOM = 2;
@@ -87,6 +88,8 @@ let walks = loadSaved(WALKS_STORAGE_KEY, parseWalks);
 let rides = loadSaved(RIDES_STORAGE_KEY, parseRides);
 // How the Walks section gets you between classes ("walk" or "bike").
 let travelMode = loadSaved(TRAVEL_MODE_STORAGE_KEY, parseTravelMode);
+// Extra time between classes for weather: "none", "rain" or "snow" (buffers.js).
+let travelBuffer = loadSaved(TRAVEL_BUFFER_STORAGE_KEY, parseBufferChoice);
 let editingBlockId = null;
 // The name and color of a spot waiting for a map click to place it.
 let pendingSpot = null;
@@ -573,12 +576,13 @@ function legTimingHtml(from, to, minutes) {
 }
 
 function walkLegItem(from, to, leg, walkMinutes) {
+  const extra = bufferMinutes(walkMinutes, travelBuffer);
   const item = document.createElement("li");
   item.style.borderLeftColor = colorFor(to);
   item.innerHTML =
     `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
-    `<span>${walkMinutes} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}</span>` +
-    legTimingHtml(from, to, walkMinutes);
+    `<span>${walkMinutes + extra} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}${bufferNote(extra, travelBuffer)}</span>` +
+    legTimingHtml(from, to, walkMinutes + extra);
   item.appendChild(timeThisLegButton(from, to, "walk"));
   return item;
 }
@@ -589,15 +593,16 @@ function walkLegItem(from, to, leg, walkMinutes) {
 function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   const speed = bikingSpeed(rides);
   const minutes = bikeTripMinutes(bikeLeg.seconds, bikeLeg.meters, speed);
+  const extra = bufferMinutes(minutes, travelBuffer);
   L.polyline(bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
-    .bindTooltip(`${minutes} min by bike`, { permanent: true, direction: "center" })
+    .bindTooltip(`${minutes + extra} min by bike`, { permanent: true, direction: "center" })
     .addTo(routeLayer);
   const item = document.createElement("li");
   item.style.borderLeftColor = colorFor(to);
   item.innerHTML =
     `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
-    `<span>${bikeTotalText(minutes, walkMinutes, speed.isYours)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}</span>` +
-    legTimingHtml(from, to, minutes);
+    `<span>${bikeTotalText(minutes, walkMinutes, speed.isYours)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}${bufferNote(extra, travelBuffer)}</span>` +
+    legTimingHtml(from, to, minutes + extra);
   if (minutes >= walkMinutes) item.innerHTML += `<span class="leg-note">Walking is just as fast for this one.</span>`;
   item.appendChild(timeThisLegButton(from, to, "ride"));
   return item;
@@ -652,6 +657,23 @@ function setUpBikePaths() {
   document.getElementById("show-bike-paths").addEventListener("change", renderBikePaths);
   map.on("zoomend", renderBikePaths);
   showBikePaths(travelMode === "bike");
+}
+
+// ---- Travel buffers (see buffers.js) ----
+
+// The Extra time chips above the walks: None / Rain / Snow.
+function setUpTravelBuffer() {
+  const buttons = document.querySelectorAll(".buffer-choice .chip");
+  const show = () => buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.buffer === travelBuffer)));
+  buttons.forEach((button) =>
+    button.addEventListener("click", () => {
+      travelBuffer = button.dataset.buffer;
+      saveToStorage(TRAVEL_BUFFER_STORAGE_KEY, travelBuffer);
+      show();
+      renderRoutes();
+    }),
+  );
+  show();
 }
 
 // ---- Record tab (see record.js and gps-track.js) ----
@@ -1057,7 +1079,7 @@ async function renderRoutes() {
       return;
     }
     L.polyline(leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
-      .bindTooltip(`${walkMinutes} min walk`, { permanent: true, direction: "center" })
+      .bindTooltip(`${walkMinutes + bufferMinutes(walkMinutes, travelBuffer)} min walk`, { permanent: true, direction: "center" })
       .addTo(routeLayer);
     legList.appendChild(walkLegItem(from, to, leg, walkMinutes));
   });
@@ -2433,6 +2455,7 @@ setUpPanelSections();
 setUpBlockForm();
 document.getElementById("share-spots").addEventListener("click", shareMySpots);
 setUpTravelMode();
+setUpTravelBuffer();
 setUpBikePaths();
 setUpTripControl();
 setUpStartingPoint();

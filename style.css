@@ -954,6 +954,13 @@ button.close-x {
   background: var(--panel);
 }
 
+/* "Extra time:" before the weather buffer chips. */
+.buffer-label {
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 /* The Record tab's trip picker. */
 #record-leg {
   width: 100%;
