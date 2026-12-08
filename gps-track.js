@@ -31,6 +31,9 @@ function createTrack(mode) {
     // Each wait of STILL_SECONDS or more: { seconds, lat, lng }. Kept only in
     // memory; the timer turns the place into a nearby name before saving.
     stops: [],
+    // The smoothed points where distance was counted, for saving a route
+    // (Idea A). Kept in memory; saved only if you choose to.
+    path: [],
     position: null, // the smoothed { lat, lng }
     variance: null, // how unsure the smoothed position is, in square meters
     lastReading: null, // the last raw reading kept, for spotting jumps
@@ -89,18 +92,20 @@ function addReading(track, reading, measure) {
 
   if (next.lastCounted === null) {
     next.lastCounted = position;
+    next.path = [position];
   } else {
     const step = measure(next.lastCounted, position);
     if (step >= TRACK_STEP_METERS) {
       next.meters += step;
       next.lastCounted = position;
+      next.path = [...next.path, position];
     }
   }
   return next;
 }
 
 // The track's totals at the end of a trip, counting a wait that's still going
-// on: { meters, stoppedSeconds, stops }.
+// on: { meters, stoppedSeconds, stops, path }.
 function finishTrack(track, endTime) {
   let { stoppedSeconds, stops } = track;
   if (track.stillSince !== null && (endTime - track.stillSince) / 1000 >= STILL_SECONDS) {
@@ -108,5 +113,5 @@ function finishTrack(track, endTime) {
     stoppedSeconds += seconds;
     stops = [...stops, { seconds, lat: track.stillAnchor.lat, lng: track.stillAnchor.lng }];
   }
-  return { meters: track.meters, stoppedSeconds, stops };
+  return { meters: track.meters, stoppedSeconds, stops, path: track.path };
 }

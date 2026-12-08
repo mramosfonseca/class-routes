@@ -6,6 +6,7 @@ const SPOT_DETAILS_STORAGE_KEY = "class-routes.spot-details";
 const FOLDED_SECTIONS_STORAGE_KEY = "class-routes.folded-sections";
 const WALKS_STORAGE_KEY = "class-routes.walks";
 const RIDES_STORAGE_KEY = "class-routes.rides";
+const SAVED_ROUTES_STORAGE_KEY = "class-routes.saved-routes";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
 const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
 const TRAVEL_BUFFER_STORAGE_KEY = "class-routes.travel-buffer";
@@ -86,6 +87,12 @@ let blocks = loadSaved(BLOCKS_STORAGE_KEY, parseBlocks);
 let walks = loadSaved(WALKS_STORAGE_KEY, parseWalks);
 // Rides you timed with Start ride, oldest first, kept apart from walks.
 let rides = loadSaved(RIDES_STORAGE_KEY, parseRides);
+// Your saved Best / Backup / Previous best routes per trip (saved-routes.js).
+let savedRoutes = loadSaved(SAVED_ROUTES_STORAGE_KEY, parseSavedRoutes);
+// Saved routes you chose to also show on the map: "key|slot".
+const shownSavedSlots = new Set();
+// Trips whose Saved routes section is open, so it stays open when redrawn.
+const openSavedRouteTrips = new Set();
 // How the Walks section gets you between classes ("walk" or "bike").
 let travelMode = loadSaved(TRAVEL_MODE_STORAGE_KEY, parseTravelMode);
 // Extra time between classes for weather: "none", "rain" or "snow" (buffers.js).
@@ -422,7 +429,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       return;
     }
     const now = new Date();
-    const { meters, stoppedSeconds, stops } = finishTrack(track, Date.now());
+    const { meters, stoppedSeconds, stops, path } = finishTrack(track, Date.now());
     const stoppedNote = stoppedSeconds > 0 ? ` Includes ${formatElapsed(stoppedSeconds)} stopped.` : "";
     const save = byBike ? saveRide : saveWalk;
     const places = [...BUILDINGS, ...STUDY_SPOTS, ...DINING_HALLS];
@@ -486,6 +493,33 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
     readout.textContent =
       `${arrivedBy === "location" ? "You've arrived. " : ""}${compareWalk(predictedMinutes, seconds)}${stoppedNote} ${verdict}`;
     showStopLabels(savedStops, date);
+    showRouteSave(path, seconds, meters, date);
+  }
+
+  // After a class trip: offer to keep its path as the Best or Backup route
+  // for this trip (Idea A). Nothing is kept unless you choose.
+  function showRouteSave(path, seconds, meters, date) {
+    timer.querySelector(".route-save")?.remove();
+    if (path.length < 2) return;
+    const key = legRouteKey(from, to, mode);
+    const box = document.createElement("div");
+    box.className = "route-save spot-filters";
+    box.innerHTML =
+      '<button type="button" class="chip" data-slot="best">Save as best route</button>' +
+      '<button type="button" class="chip" data-slot="backup">Save as backup</button>' +
+      '<span class="route-save-note">Only if you choose; saved on this device only.</span>';
+    box.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-slot]");
+      if (!button) return;
+      const route = { path: simplifyPath(path, SAVED_ROUTE_SIMPLIFY_METERS, metersBetween), seconds: Math.round(seconds), meters: Math.round(meters), date };
+      const hadBest = Boolean(savedRoutes[key]?.best);
+      savedRoutes = button.dataset.slot === "best" ? saveAsBest(savedRoutes, key, route) : saveAsBackup(savedRoutes, key, route);
+      saveToStorage(SAVED_ROUTES_STORAGE_KEY, savedRoutes);
+      const saidBackup = button.dataset.slot === "backup" && hadBest;
+      box.textContent = saidBackup ? "Saved as your backup route." : "Saved as your best route; the map shows it for this trip.";
+      renderRoutes();
+    });
+    timer.appendChild(box);
   }
 
   // After a trip: each stop with one-tap reasons, so the app can learn your
@@ -560,6 +594,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       locationNote = "";
       button.textContent = isFree ? "Stop" : "I've arrived";
       timer.querySelector(".stop-labels")?.remove();
+      timer.querySelector(".route-save")?.remove();
       onRunningChange(true);
       startWatchingLocation();
       showProgress();
@@ -626,6 +661,7 @@ function walkLegItem(from, to, leg, walkMinutes) {
     `<span>${walkMinutes + extra} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}${note}</span>` +
     legTimingHtml(from, to, walkMinutes + extra);
   item.appendChild(timeThisLegButton(from, to, "walk"));
+  appendSavedRoutesControls(item, from, to, "walk");
   return item;
 }
 
@@ -636,8 +672,9 @@ function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   const speed = bikingSpeed(rides);
   const minutes = bikeTripMinutes(bikeLeg.seconds, bikeLeg.meters, speed);
   const { extra, note } = legBuffer(minutes, from, to, "bike");
-  L.polyline(bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
-    .bindTooltip(`${minutes + extra} min by bike`, { permanent: true, direction: "center" })
+  const best = drawSavedRoutes(from, to, "bike");
+  L.polyline(best?.path ?? bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
+    .bindTooltip(`${minutes + extra} min by bike${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
     .addTo(routeLayer);
   const item = document.createElement("li");
   item.style.borderLeftColor = colorFor(to);
@@ -647,6 +684,7 @@ function bikeLegItem(from, to, bikeLeg, walkMinutes) {
     legTimingHtml(from, to, minutes + extra);
   if (minutes >= walkMinutes) item.innerHTML += `<span class="leg-note">Walking is just as fast for this one.</span>`;
   item.appendChild(timeThisLegButton(from, to, "ride"));
+  appendSavedRoutesControls(item, from, to, "bike");
   return item;
 }
 
@@ -805,6 +843,90 @@ function setUpTravelBuffer() {
     }),
   );
   show();
+}
+
+// ---- Saved routes (Idea A, see saved-routes.js) ----
+
+// A trip's key: its two places (a building, or "start" for your starting point) and mode.
+function legRouteKey(from, to, mode) {
+  const id = (entry) => (entry.isStartingPoint ? "start" : entry.buildingId);
+  return savedRouteKey(id(from), id(to), mode);
+}
+
+// Draws the Backup and Previous best you chose to show (thin dashed lines) and
+// returns the Best route to draw in place of the router's, if there is one.
+function drawSavedRoutes(from, to, mode) {
+  const key = legRouteKey(from, to, mode);
+  const slots = savedRoutes[key];
+  if (!slots) return null;
+  for (const slot of ["backup", "previous"]) {
+    if (slots[slot] && shownSavedSlots.has(`${key}|${slot}`)) {
+      L.polyline(slots[slot].path, { color: "#64748b", weight: 4, opacity: 0.9, dashArray: "6 6" })
+        .bindTooltip(slot === "backup" ? "Your backup route" : "Your previous best route")
+        .addTo(routeLayer);
+    }
+  }
+  return slots.best ?? null;
+}
+
+const SAVED_SLOT_LABELS = { best: "Best", backup: "Backup", previous: "Previous best" };
+
+// A leg's "Saved routes" section: each saved slot with its buttons.
+function appendSavedRoutesControls(item, from, to, mode) {
+  const key = legRouteKey(from, to, mode);
+  const slots = savedRoutes[key];
+  if (!slots) return;
+  const details = document.createElement("details");
+  details.className = "saved-routes";
+  details.open = openSavedRouteTrips.has(key);
+  details.addEventListener("toggle", () => (details.open ? openSavedRouteTrips.add(key) : openSavedRouteTrips.delete(key)));
+  let html = "<summary>Saved routes</summary>";
+  for (const slot of SAVED_ROUTE_SLOTS) {
+    const route = slots[slot];
+    if (!route) continue;
+    const when = new Date(route.date).toLocaleDateString([], { month: "short", day: "numeric" });
+    const actions = [];
+    if (slot !== "best") {
+      actions.push(`<button type="button" class="chip" data-act="show" data-slot="${slot}" aria-pressed="${shownSavedSlots.has(`${key}|${slot}`)}">Show on map</button>`);
+      actions.push(`<button type="button" class="chip" data-act="${slot === "backup" ? "promote" : "previous"}">${slot === "backup" ? "Make best" : "Use previous best"}</button>`);
+    }
+    actions.push(`<button type="button" class="chip" data-act="delete" data-slot="${slot}">Delete</button>`);
+    html += `<div class="saved-route-row spot-filters"><span>${SAVED_SLOT_LABELS[slot]} · ${formatElapsed(route.seconds)} · ${Math.round(route.meters)} m · ${when}</span>${actions.join("")}</div>`;
+  }
+  details.innerHTML = html;
+  details.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-act]");
+    if (!button) return;
+    const { act, slot } = button.dataset;
+    if (act === "show") {
+      const shown = `${key}|${slot}`;
+      if (shownSavedSlots.has(shown)) shownSavedSlots.delete(shown);
+      else shownSavedSlots.add(shown);
+    } else {
+      if (act === "promote") savedRoutes = promoteBackup(savedRoutes, key);
+      if (act === "previous") savedRoutes = usePreviousBest(savedRoutes, key);
+      if (act === "delete") savedRoutes = deleteSavedSlot(savedRoutes, key, slot);
+      saveToStorage(SAVED_ROUTES_STORAGE_KEY, savedRoutes);
+    }
+    renderRoutes();
+  });
+  item.appendChild(details);
+}
+
+function setUpSavedRoutes() {
+  document.getElementById("delete-saved-routes").addEventListener("click", () => {
+    const count = Object.keys(savedRoutes).length;
+    if (count === 0) {
+      document.getElementById("saved-routes-note").textContent = "You have no saved routes.";
+      return;
+    }
+    if (!confirm(`Delete all saved routes for ${count} trip${count === 1 ? "" : "s"}? This can't be undone.`)) return;
+    savedRoutes = {};
+    saveToStorage(SAVED_ROUTES_STORAGE_KEY, savedRoutes);
+    shownSavedSlots.clear();
+    document.getElementById("saved-routes-note").textContent = "All saved routes deleted.";
+    renderRoutes();
+  });
 }
 
 // ---- Record tab (see record.js and gps-track.js) ----
@@ -1214,8 +1336,9 @@ async function renderRoutes() {
       legList.appendChild(bikeLegItem(from, to, bikeLegs[index], walkMinutes));
       return;
     }
-    L.polyline(leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
-      .bindTooltip(`${walkMinutes + legBuffer(walkMinutes, from, to, "walk").extra} min walk`, { permanent: true, direction: "center" })
+    const best = drawSavedRoutes(from, to, "walk");
+    L.polyline(best?.path ?? leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
+      .bindTooltip(`${walkMinutes + legBuffer(walkMinutes, from, to, "walk").extra} min walk${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
       .addTo(routeLayer);
     legList.appendChild(walkLegItem(from, to, leg, walkMinutes));
   });
@@ -2597,6 +2720,7 @@ setUpBikePaths();
 setUpTripControl();
 setUpStartingPoint();
 setUpRecordView();
+setUpSavedRoutes();
 document.getElementById("schedule-share-form").addEventListener("submit", (event) => {
   event.preventDefault();
   shareMySchedule(document.getElementById("schedule-share-name").value);

@@ -13,26 +13,27 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=a775402"></script>
-    <script src="gps-track.js?v=a775402"></script>
-    <script src="record.js?v=a775402"></script>
-    <script src="buffers.js?v=a775402"></script>
-    <script src="weather.js?v=a775402"></script>
-    <script src="study-spots.js?v=a775402"></script>
-    <script src="added-spots.js?v=a775402"></script>
-    <script src="buildings.js?v=a775402"></script>
-    <script src="friends.js?v=a775402"></script>
-    <script src="leaderboard.js?v=a775402"></script>
-    <script src="custom-blocks.js?v=a775402"></script>
-    <script src="dining-halls.js?v=a775402"></script>
-    <script src="week-view.js?v=a775402"></script>
-    <script src="spot-reports.js?v=a775402"></script>
-    <script src="spot-details.js?v=a775402"></script>
-    <script src="share-links.js?v=a775402"></script>
-    <script src="trip-planner.js?v=a775402"></script>
-    <script src="bike-rides.js?v=a775402"></script>
-    <script src="bike-paths.js?v=a775402"></script>
-    <script src="bike-map.js?v=a775402"></script>
+    <script src="walk-timer.js?v=5888ba0"></script>
+    <script src="gps-track.js?v=5888ba0"></script>
+    <script src="record.js?v=5888ba0"></script>
+    <script src="buffers.js?v=5888ba0"></script>
+    <script src="weather.js?v=5888ba0"></script>
+    <script src="saved-routes.js?v=5888ba0"></script>
+    <script src="study-spots.js?v=5888ba0"></script>
+    <script src="added-spots.js?v=5888ba0"></script>
+    <script src="buildings.js?v=5888ba0"></script>
+    <script src="friends.js?v=5888ba0"></script>
+    <script src="leaderboard.js?v=5888ba0"></script>
+    <script src="custom-blocks.js?v=5888ba0"></script>
+    <script src="dining-halls.js?v=5888ba0"></script>
+    <script src="week-view.js?v=5888ba0"></script>
+    <script src="spot-reports.js?v=5888ba0"></script>
+    <script src="spot-details.js?v=5888ba0"></script>
+    <script src="share-links.js?v=5888ba0"></script>
+    <script src="trip-planner.js?v=5888ba0"></script>
+    <script src="bike-rides.js?v=5888ba0"></script>
+    <script src="bike-paths.js?v=5888ba0"></script>
+    <script src="bike-map.js?v=5888ba0"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -766,6 +767,39 @@
         const delays = usualDelays(trips);
         assertEqual(delays.length, 1);
         assertEqual(`${delays[0].near} ${delays[0].averageSeconds} ${delays[0].count}`, "Grainger 90 2");
+      });
+
+      test("saved routes keep Best, Backup and Previous best, with swaps and deletes", () => {
+        const route = (name) => ({ path: [[40.1, -88.2], [40.11, -88.21]], seconds: 300, meters: 400, date: name });
+        const key = savedRouteKey("siebel", "altgeld", "walk");
+        assertEqual(key, "walk:siebel>altgeld");
+        let routes = saveAsBackup({}, key, route("a")); // the first route becomes Best
+        assertEqual(routes[key].best.date, "a");
+        routes = saveAsBest(routes, key, route("b")); // a moves to Previous best
+        assertEqual(`${routes[key].best.date} ${routes[key].previous.date}`, "b a");
+        routes = saveAsBackup(routes, key, route("c"));
+        routes = saveAsBest(routes, key, route("d")); // b to Previous, a dropped
+        assertEqual(`${routes[key].best.date} ${routes[key].backup.date} ${routes[key].previous.date}`, "d c b");
+        routes = usePreviousBest(routes, key); // swap Best and Previous
+        assertEqual(`${routes[key].best.date} ${routes[key].previous.date}`, "b d");
+        routes = promoteBackup(routes, key); // swap Best and Backup
+        assertEqual(`${routes[key].best.date} ${routes[key].backup.date} ${routes[key].previous.date}`, "c b d");
+        routes = deleteSavedSlot(routes, key, "backup");
+        assertEqual(routes[key].backup, undefined);
+        routes = deleteSavedSlot(deleteSavedSlot(routes, key, "best"), key, "previous");
+        assertEqual(key in routes, false); // an empty trip is removed
+        assertEqual(Object.keys(parseSavedRoutes(JSON.stringify({ [key]: { best: route("x") }, "bad": {} }))).length, 1);
+        assertEqual(Object.keys(parseSavedRoutes("nope")).length, 0);
+      });
+
+      test("a recorded path is simplified to the points that matter", () => {
+        const metersPerLng = 111320 * Math.cos((40.11 * Math.PI) / 180);
+        const east = (m, north = 0) => ({ lat: 40.11 + north / 111320, lng: -88.23 + m / metersPerLng });
+        // A straight line of 50 points becomes its two ends; a corner is kept.
+        const straight = Array.from({ length: 50 }, (_, i) => east(i * 5));
+        assertEqual(simplifyPath(straight, SAVED_ROUTE_SIMPLIFY_METERS, metersBetween).length, 2);
+        const corner = [...Array.from({ length: 20 }, (_, i) => east(i * 5)), ...Array.from({ length: 20 }, (_, i) => east(95, (i + 1) * 5))];
+        assertEqual(simplifyPath(corner, SAVED_ROUTE_SIMPLIFY_METERS, metersBetween).length, 3);
       });
 
       test("bike path points unpack from first point plus changes", () => {

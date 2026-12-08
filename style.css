@@ -977,6 +977,32 @@ button.close-x {
   margin-bottom: 6px;
 }
 
+/* Saving a recorded path as a route, and a leg's Saved routes section. */
+.route-save {
+  flex-basis: 100%;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.route-save-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.saved-routes {
+  margin-top: 6px;
+}
+
+.saved-routes summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.saved-route-row {
+  align-items: center;
+  margin-top: 4px;
+}
+
 /* The Record tab's trip picker. */
 #record-leg {
   width: 100%;
