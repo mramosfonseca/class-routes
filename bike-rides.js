@@ -19,7 +19,8 @@ const MAX_RIDING_MPH = 20;
 // timer runs the whole way) once there are MIN_PACE_RIDES that look like real
 // rides. Returns { mph, metersPerSecond, rides (counted so far), isYours }.
 function bikingSpeed(rides) {
-  const speed = averageSpeedMph(rides, MIN_RIDING_MPH, MAX_RIDING_MPH);
+  // Fair-weather rides only, so a rain buffer isn't counted twice (weather.js).
+  const speed = averageSpeedMph(fairWeather(rides), MIN_RIDING_MPH, MAX_RIDING_MPH);
   const counted = speed ? speed.trips : 0;
   if (counted < MIN_PACE_RIDES) return { mph: null, metersPerSecond: null, rides: counted, isYours: false };
   return { mph: speed.mph, metersPerSecond: speed.mph / METERS_PER_SECOND_TO_MPH, rides: counted, isYours: true };

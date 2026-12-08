@@ -28,6 +28,9 @@ function createTrack(mode) {
     mode: mode === "bike" ? "bike" : "walk",
     meters: 0,
     stoppedSeconds: 0,
+    // Each wait of STILL_SECONDS or more: { seconds, lat, lng }. Kept only in
+    // memory; the timer turns the place into a nearby name before saving.
+    stops: [],
     position: null, // the smoothed { lat, lng }
     variance: null, // how unsure the smoothed position is, in square meters
     lastReading: null, // the last raw reading kept, for spotting jumps
@@ -77,7 +80,9 @@ function addReading(track, reading, measure) {
   }
   // You moved away: a long enough wait there counts as time stopped.
   if (next.stillAnchor && (time - next.stillSince) / 1000 >= STILL_SECONDS) {
-    next.stoppedSeconds += (time - next.stillSince) / 1000;
+    const seconds = (time - next.stillSince) / 1000;
+    next.stoppedSeconds += seconds;
+    next.stops = [...next.stops, { seconds, lat: next.stillAnchor.lat, lng: next.stillAnchor.lng }];
   }
   next.stillAnchor = position;
   next.stillSince = time;
@@ -95,11 +100,13 @@ function addReading(track, reading, measure) {
 }
 
 // The track's totals at the end of a trip, counting a wait that's still going
-// on: { meters, stoppedSeconds }.
+// on: { meters, stoppedSeconds, stops }.
 function finishTrack(track, endTime) {
-  let stoppedSeconds = track.stoppedSeconds;
+  let { stoppedSeconds, stops } = track;
   if (track.stillSince !== null && (endTime - track.stillSince) / 1000 >= STILL_SECONDS) {
-    stoppedSeconds += (endTime - track.stillSince) / 1000;
+    const seconds = (endTime - track.stillSince) / 1000;
+    stoppedSeconds += seconds;
+    stops = [...stops, { seconds, lat: track.stillAnchor.lat, lng: track.stillAnchor.lng }];
   }
-  return { meters: track.meters, stoppedSeconds };
+  return { meters: track.meters, stoppedSeconds, stops };
 }

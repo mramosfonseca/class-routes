@@ -961,6 +961,22 @@ button.close-x {
   font-size: 0.9rem;
 }
 
+/* After a trip: each stop with buttons for what caused it. */
+.stop-labels {
+  flex-basis: 100%;
+  margin-top: 8px;
+}
+
+.stop-labels p {
+  margin: 4px 0;
+  font-weight: 600;
+}
+
+.stop-label-row {
+  align-items: center;
+  margin-bottom: 6px;
+}
+
 /* The Record tab's trip picker. */
 #record-leg {
   width: 100%;

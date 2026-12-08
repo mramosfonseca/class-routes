@@ -13,25 +13,26 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=503e48b"></script>
-    <script src="gps-track.js?v=503e48b"></script>
-    <script src="record.js?v=503e48b"></script>
-    <script src="buffers.js?v=503e48b"></script>
-    <script src="study-spots.js?v=503e48b"></script>
-    <script src="added-spots.js?v=503e48b"></script>
-    <script src="buildings.js?v=503e48b"></script>
-    <script src="friends.js?v=503e48b"></script>
-    <script src="leaderboard.js?v=503e48b"></script>
-    <script src="custom-blocks.js?v=503e48b"></script>
-    <script src="dining-halls.js?v=503e48b"></script>
-    <script src="week-view.js?v=503e48b"></script>
-    <script src="spot-reports.js?v=503e48b"></script>
-    <script src="spot-details.js?v=503e48b"></script>
-    <script src="share-links.js?v=503e48b"></script>
-    <script src="trip-planner.js?v=503e48b"></script>
-    <script src="bike-rides.js?v=503e48b"></script>
-    <script src="bike-paths.js?v=503e48b"></script>
-    <script src="bike-map.js?v=503e48b"></script>
+    <script src="walk-timer.js?v=a775402"></script>
+    <script src="gps-track.js?v=a775402"></script>
+    <script src="record.js?v=a775402"></script>
+    <script src="buffers.js?v=a775402"></script>
+    <script src="weather.js?v=a775402"></script>
+    <script src="study-spots.js?v=a775402"></script>
+    <script src="added-spots.js?v=a775402"></script>
+    <script src="buildings.js?v=a775402"></script>
+    <script src="friends.js?v=a775402"></script>
+    <script src="leaderboard.js?v=a775402"></script>
+    <script src="custom-blocks.js?v=a775402"></script>
+    <script src="dining-halls.js?v=a775402"></script>
+    <script src="week-view.js?v=a775402"></script>
+    <script src="spot-reports.js?v=a775402"></script>
+    <script src="spot-details.js?v=a775402"></script>
+    <script src="share-links.js?v=a775402"></script>
+    <script src="trip-planner.js?v=a775402"></script>
+    <script src="bike-rides.js?v=a775402"></script>
+    <script src="bike-paths.js?v=a775402"></script>
+    <script src="bike-map.js?v=a775402"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -127,6 +128,7 @@
         for (let seconds = stopStart; seconds < stopStart + 60; seconds += 2) stop.push({ east: 200, north: 0, noiseMeters: 5, accuracy: 8, seconds });
         const result = fakeTrack("walk", [...first, ...stop, ...walkLine(200, 400, stopStart + 60)]);
         assertEqual(result.stoppedSeconds >= 45 && result.stoppedSeconds <= 75, true);
+        assertEqual(result.stops.length, 1); // one stop, with how long it lasted
         assertEqual(Math.abs(result.meters - 400) <= 25, true);
       });
 
@@ -731,8 +733,39 @@
         assertEqual(bufferMinutes(20, "snow"), 6); // 30% of 20
         assertEqual(bufferMinutes(2, "rain"), 1); // short walks still get a minute
         assertEqual(bufferMinutes(20, "none"), 0);
-        assertEqual(bufferNote(3, "rain"), " · includes 3 min extra (rain)");
-        assertEqual(bufferNote(0, "none"), "");
+        assertEqual(bufferMinutes(20, "rain", 40), 8); // a learned 40% replaces the preset
+      });
+
+      test("the forecast picks snow, rain or none for an hour, and only fair-weather trips set your pace", () => {
+        const forecast = parseForecast({
+          hourly: { time: ["2026-12-08T10:00", "2026-12-08T11:00", "2026-12-08T12:00"], precipitation: [0, 0.5, 0.3], snowfall: [0, 0, 0.4] },
+        });
+        assertEqual(weatherAt(forecast, "2026-12-08T10"), "none");
+        assertEqual(weatherAt(forecast, "2026-12-08T11"), "rain");
+        assertEqual(weatherAt(forecast, "2026-12-08T12"), "snow");
+        assertEqual(weatherAt(forecast, "2026-12-09T10"), null); // not covered
+        assertEqual(parseForecast({}), null);
+        assertEqual(hourKeyFor(new Date(2026, 11, 8), 9), "2026-12-08T09");
+        assertEqual(fairWeather([{ weather: "rain" }, { weather: "none" }, {}]).length, 2);
+        // The forecast URL only ever carries the fixed campus point.
+        assertEqual(forecastUrl().includes(`latitude=${CAMPUS_WEATHER_POINT.lat}`), true);
+      });
+
+      test("your own rain slowdown is learned after 3 fair and 3 rainy walks", () => {
+        const fair = { seconds: 600, meters: 900, weather: "none" }; // about 3.4 mph
+        const rainy = { seconds: 720, meters: 900, weather: "rain" }; // 20% slower
+        assertEqual(learnedBufferPercent([fair, fair, fair, rainy, rainy], "rain", MIN_WALKING_MPH, MAX_WALKING_MPH), null);
+        assertEqual(learnedBufferPercent([fair, fair, fair, rainy, rainy, rainy], "rain", MIN_WALKING_MPH, MAX_WALKING_MPH), 20);
+      });
+
+      test("labeled stops become your usual delays, leaving out stops you chose", () => {
+        const trips = [
+          { stops: [{ seconds: 100, near: "Grainger", reason: "light" }, { seconds: 300, near: "Union", reason: "choice" }] },
+          { stops: [{ seconds: 80, near: "Grainger", reason: "crowd" }, { seconds: 40, near: "Siebel", reason: null }] },
+        ];
+        const delays = usualDelays(trips);
+        assertEqual(delays.length, 1);
+        assertEqual(`${delays[0].near} ${delays[0].averageSeconds} ${delays[0].count}`, "Grainger 90 2");
       });
 
       test("bike path points unpack from first point plus changes", () => {

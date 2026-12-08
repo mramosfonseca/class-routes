@@ -144,7 +144,8 @@ const MIN_PACE_WALKS = 3;
 // MIN_PACE_WALKS that look like real walks, otherwise the standard pace.
 // Returns { metersPerSecond, mph, walks (counted so far), isYours }.
 function walkingPace(walks) {
-  const speed = walkSpeedMph(walks);
+  // Fair-weather walks only, so a rain buffer isn't counted twice (weather.js).
+  const speed = walkSpeedMph(fairWeather(walks));
   const counted = speed ? speed.walks : 0;
   if (counted < MIN_PACE_WALKS) {
     return {

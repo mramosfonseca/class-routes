@@ -7,9 +7,11 @@ const TRAVEL_BUFFERS = {
   none: { label: "None", percent: 0 },
   rain: { label: "Rain", percent: 15 },
   snow: { label: "Snow", percent: 30 },
+  // Picks none, rain or snow per class change from the hourly forecast.
+  auto: { label: "Forecast", percent: null },
 };
 
-// The saved choice ("none", "rain" or "snow"); anything else means none.
+// The saved choice ("none", "rain", "snow" or "auto"); anything else means none.
 function parseBufferChoice(json) {
   let choice;
   try {
@@ -21,14 +23,9 @@ function parseBufferChoice(json) {
 }
 
 // Extra whole minutes for a trip of `minutes` (at least 1 when there is a
-// buffer, so a short walk in the snow still gets some).
-function bufferMinutes(minutes, choice) {
-  const { percent } = TRAVEL_BUFFERS[choice] ?? TRAVEL_BUFFERS.none;
-  if (percent === 0 || minutes <= 0) return 0;
+// buffer, so a short walk in the snow still gets some). `percent` replaces the
+// preset when your own slowdown has been learned.
+function bufferMinutes(minutes, choice, percent = (TRAVEL_BUFFERS[choice] ?? TRAVEL_BUFFERS.none).percent) {
+  if (!percent || minutes <= 0) return 0;
   return Math.max(1, Math.round((minutes * percent) / 100));
-}
-
-// " · includes 2 min extra (rain)", or "" with no buffer.
-function bufferNote(extraMinutes, choice) {
-  return extraMinutes > 0 ? ` · includes ${extraMinutes} min extra (${TRAVEL_BUFFERS[choice].label.toLowerCase()})` : "";
 }

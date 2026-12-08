@@ -422,16 +422,24 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       return;
     }
     const now = new Date();
-    const { meters, stoppedSeconds } = finishTrack(track, Date.now());
+    const { meters, stoppedSeconds, stops } = finishTrack(track, Date.now());
     const stoppedNote = stoppedSeconds > 0 ? ` Includes ${formatElapsed(stoppedSeconds)} stopped.` : "";
     const save = byBike ? saveRide : saveWalk;
+    const places = [...BUILDINGS, ...STUDY_SPOTS, ...DINING_HALLS];
+    // Stops are saved by a nearby place's name, never by position.
+    const savedStops = stops.map((stop) => ({
+      seconds: Math.round(stop.seconds),
+      near: nearestPlaceName(stop, places, metersBetween),
+      reason: null,
+    }));
+    const weather = tripWeather(now);
+    const date = now.toISOString();
     if (isFree) {
       // With nothing measured there's no route to fall back on.
       if (!(meters > 0)) {
         readout.textContent = "Location wasn't available, so nothing was measured and the trip wasn't saved.";
         return;
       }
-      const places = [...BUILDINGS, ...STUDY_SPOTS, ...DINING_HALLS];
       const tripFrom = nearestPlaceName(firstPoint, places, metersBetween);
       const tripTo = nearestPlaceName(lastPoint, places, metersBetween);
       save({
@@ -444,9 +452,12 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
         routeMeters: null,
         onTime: null,
         free: true,
-        date: now.toISOString(),
+        stops: savedStops,
+        weather,
+        date,
       });
       readout.textContent = `${tripFrom} → ${tripTo}: ${formatElapsed(seconds)}, ${Math.round(meters)} m.${stoppedNote} Saved.`;
+      showStopLabels(savedStops, date);
       return;
     }
     // Walks back to your starting point aren't on the way to a class.
@@ -464,7 +475,9 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       // The route's length, used for your speed when location was off.
       routeMeters: Math.round(routeMeters),
       onTime,
-      date: now.toISOString(),
+      stops: savedStops,
+      weather,
+      date,
     });
     const verdict =
       onTime === null
@@ -472,6 +485,34 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
         : `${onTime ? "On time" : "Late"} for ${classLabel(to)}. Saved.`;
     readout.textContent =
       `${arrivedBy === "location" ? "You've arrived. " : ""}${compareWalk(predictedMinutes, seconds)}${stoppedNote} ${verdict}`;
+    showStopLabels(savedStops, date);
+  }
+
+  // After a trip: each stop with one-tap reasons, so the app can learn your
+  // usual delays. Labels are saved into the trip right away.
+  function showStopLabels(savedStops, date) {
+    timer.querySelector(".stop-labels")?.remove();
+    if (savedStops.length === 0) return;
+    const box = document.createElement("div");
+    box.className = "stop-labels";
+    box.innerHTML = "<p>What slowed you down?</p>";
+    savedStops.forEach((stop, index) => {
+      const row = document.createElement("div");
+      row.className = "stop-label-row spot-filters";
+      row.innerHTML =
+        `<span>${formatElapsed(stop.seconds)} near ${escapeHtml(stop.near)}</span>` +
+        Object.entries(STOP_REASONS)
+          .map(([reason, label]) => `<button type="button" class="chip" data-reason="${reason}" aria-pressed="false">${label}</button>`)
+          .join("");
+      row.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-reason]");
+        if (!button) return;
+        labelSavedStop(byBike, date, index, button.dataset.reason);
+        row.querySelectorAll("button").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+      });
+      box.appendChild(row);
+    });
+    timer.appendChild(box);
   }
 
   // Follows the phone's location: adds up distance walked, shows how far is
@@ -518,6 +559,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       startedAt = Date.now();
       locationNote = "";
       button.textContent = isFree ? "Stop" : "I've arrived";
+      timer.querySelector(".stop-labels")?.remove();
       onRunningChange(true);
       startWatchingLocation();
       showProgress();
@@ -576,12 +618,12 @@ function legTimingHtml(from, to, minutes) {
 }
 
 function walkLegItem(from, to, leg, walkMinutes) {
-  const extra = bufferMinutes(walkMinutes, travelBuffer);
+  const { extra, note } = legBuffer(walkMinutes, from, to, "walk");
   const item = document.createElement("li");
   item.style.borderLeftColor = colorFor(to);
   item.innerHTML =
     `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
-    `<span>${walkMinutes + extra} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}${bufferNote(extra, travelBuffer)}</span>` +
+    `<span>${walkMinutes + extra} min walk · ${Math.round(leg.meters)} m${leg.isEstimate ? " (estimate)" : ""}${note}</span>` +
     legTimingHtml(from, to, walkMinutes + extra);
   item.appendChild(timeThisLegButton(from, to, "walk"));
   return item;
@@ -593,7 +635,7 @@ function walkLegItem(from, to, leg, walkMinutes) {
 function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   const speed = bikingSpeed(rides);
   const minutes = bikeTripMinutes(bikeLeg.seconds, bikeLeg.meters, speed);
-  const extra = bufferMinutes(minutes, travelBuffer);
+  const { extra, note } = legBuffer(minutes, from, to, "bike");
   L.polyline(bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
     .bindTooltip(`${minutes + extra} min by bike`, { permanent: true, direction: "center" })
     .addTo(routeLayer);
@@ -601,7 +643,7 @@ function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   item.style.borderLeftColor = colorFor(to);
   item.innerHTML =
     `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>` +
-    `<span>${bikeTotalText(minutes, walkMinutes, speed.isYours)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}${bufferNote(extra, travelBuffer)}</span>` +
+    `<span>${bikeTotalText(minutes, walkMinutes, speed.isYours)} · ${Math.round(bikeLeg.meters)} m${bikeLeg.isEstimate ? " (estimate)" : ""}${note}</span>` +
     legTimingHtml(from, to, minutes + extra);
   if (minutes >= walkMinutes) item.innerHTML += `<span class="leg-note">Walking is just as fast for this one.</span>`;
   item.appendChild(timeThisLegButton(from, to, "ride"));
@@ -661,7 +703,96 @@ function setUpBikePaths() {
 
 // ---- Travel buffers (see buffers.js) ----
 
-// The Extra time chips above the walks: None / Rain / Snow.
+// The hourly forecast for campus (weather.js), loaded only while Extra time
+// is "Forecast", and kept for an hour.
+const FORECAST_KEEP_MS = 60 * 60 * 1000;
+let forecast = null;
+let forecastLoadedAt = 0;
+let forecastPromise = null;
+
+function loadForecast() {
+  if (forecast && Date.now() - forecastLoadedAt < FORECAST_KEEP_MS) return Promise.resolve(forecast);
+  forecastPromise ??= fetch(forecastUrl())
+    .then((response) => (response.ok ? response.json() : null))
+    .then((json) => {
+      forecast = parseForecast(json);
+      forecastLoadedAt = Date.now();
+      return forecast;
+    })
+    .catch(() => null)
+    .finally(() => {
+      forecastPromise = null;
+    });
+  return forecastPromise;
+}
+
+// The date of the day picked above: today, or that weekday later this week.
+function dateForSelectedDay() {
+  const date = new Date();
+  date.setDate(date.getDate() + ((selectedDay - date.getDay() + 7) % 7));
+  return date;
+}
+
+// The weather to plan a leg for: your Extra time choice, or with Forecast,
+// the forecast for the hour you'd arrive.
+function legWeather(from, to) {
+  if (travelBuffer !== "auto") return travelBuffer;
+  const minute = to.isStartingPoint ? toMinutes(from.time) + from.lengthMinutes : toMinutes(to.time);
+  return weatherAt(forecast, hourKeyFor(dateForSelectedDay(), Math.min(23, Math.floor(minute / 60)))) ?? "none";
+}
+
+// A leg's extra minutes and its note, using your own learned slowdown in that
+// weather once there are enough trips, otherwise the preset.
+function legBuffer(minutes, from, to, mode) {
+  const weather = legWeather(from, to);
+  if (weather === "none") return { extra: 0, note: "" };
+  const learned =
+    mode === "bike"
+      ? learnedBufferPercent(rides, weather, MIN_RIDING_MPH, MAX_RIDING_MPH)
+      : learnedBufferPercent(walks, weather, MIN_WALKING_MPH, MAX_WALKING_MPH);
+  const extra = bufferMinutes(minutes, weather, learned ?? TRAVEL_BUFFERS[weather].percent);
+  const sources = [travelBuffer === "auto" ? "forecast" : null, learned !== null ? "your pace" : null].filter(Boolean);
+  const how = sources.length > 0 ? `, ${sources.join(", ")}` : "";
+  return { extra, note: extra > 0 ? ` · includes ${extra} min extra (${TRAVEL_BUFFERS[weather].label.toLowerCase()}${how})` : "" };
+}
+
+// The weather to save with a finished trip, for learning: the forecast for
+// now with Forecast on, your Rain or Snow choice, or null (counted as fair).
+function tripWeather(now) {
+  if (travelBuffer === "auto") return weatherAt(forecast, hourKeyFor(now, now.getHours()));
+  return travelBuffer === "none" ? null : travelBuffer;
+}
+
+// Saves the reason for a stop into its trip, then updates your usual delays.
+function labelSavedStop(byBike, date, index, reason) {
+  const relabel = (trips) =>
+    trips.map((trip) =>
+      trip.date === date && trip.stops?.[index]
+        ? { ...trip, stops: trip.stops.map((stop, i) => (i === index ? { ...stop, reason } : stop)) }
+        : trip,
+    );
+  if (byBike) {
+    rides = relabel(rides);
+    saveToStorage(RIDES_STORAGE_KEY, rides);
+  } else {
+    walks = relabel(walks);
+    saveToStorage(WALKS_STORAGE_KEY, walks);
+  }
+  renderUsualDelays();
+}
+
+// "Your usual delays" in the Record tab, from stops you labeled.
+function renderUsualDelays() {
+  const delays = usualDelays([...walks, ...rides]);
+  document.getElementById("usual-delays").textContent =
+    delays.length === 0
+      ? "Label the stops after a trip and your usual delays show up here."
+      : "Your usual delays: " +
+        delays.map(({ near, averageSeconds, count }) => `${formatElapsed(averageSeconds)} near ${near} (${count}×)`).join(", ") +
+        ".";
+}
+
+// The Extra time chips above the walks: None / Rain / Snow / Forecast.
 function setUpTravelBuffer() {
   const buttons = document.querySelectorAll(".buffer-choice .chip");
   const show = () => buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.buffer === travelBuffer)));
@@ -753,6 +884,7 @@ function buildRecordTimer() {
 }
 
 function setUpRecordView() {
+  renderUsualDelays();
   document.getElementById("record-leg").addEventListener("change", (event) => {
     recordPickedLabel = event.target.selectedOptions[0].textContent;
     if (!recordRunning) buildRecordTimer();
@@ -1061,7 +1193,11 @@ async function renderRoutes() {
 
   const routesFor = (profile) =>
     Promise.all(stops.slice(1).map((entry, index) => cachedRoute(placeOf(stops[index]), placeOf(entry), profile)));
-  const [legs, bikeLegs] = await Promise.all([routesFor("foot"), byBike ? routesFor("bike") : null]);
+  const [legs, bikeLegs] = await Promise.all([
+    routesFor("foot"),
+    byBike ? routesFor("bike") : null,
+    travelBuffer === "auto" ? loadForecast() : null,
+  ]);
   if (generation !== routeGeneration) return;
 
   const speed = bikingSpeed(rides);
@@ -1079,7 +1215,7 @@ async function renderRoutes() {
       return;
     }
     L.polyline(leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
-      .bindTooltip(`${walkMinutes + bufferMinutes(walkMinutes, travelBuffer)} min walk`, { permanent: true, direction: "center" })
+      .bindTooltip(`${walkMinutes + legBuffer(walkMinutes, from, to, "walk").extra} min walk`, { permanent: true, direction: "center" })
       .addTo(routeLayer);
     legList.appendChild(walkLegItem(from, to, leg, walkMinutes));
   });
@@ -1089,6 +1225,7 @@ async function renderRoutes() {
   const anyEstimates = [...legs, ...(bikeLegs ?? [])].some((leg) => leg.isEstimate);
   const notes = [];
   if (anyEstimates) notes.push("Couldn't reach the routing service, so some routes are straight-line estimates.");
+  if (travelBuffer === "auto" && !forecast) notes.push("Couldn't get the forecast, so no extra time was added.");
   status.textContent = notes.join(" ");
   // Frame the walks together with the study spots, so both are visible at once.
   const visibleLayers = [...routeLayer.getLayers(), ...spotLayer.getLayers()];
