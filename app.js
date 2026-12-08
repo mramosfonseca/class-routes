@@ -929,7 +929,25 @@ async function renderRoutes() {
   status.textContent = notes.join(" ");
   // Frame the walks together with the study spots, so both are visible at once.
   const visibleLayers = [...routeLayer.getLayers(), ...spotLayer.getLayers()];
-  map.fitBounds(L.featureGroup(visibleLayers).getBounds(), { padding: [30, 30] });
+  frameDay(L.featureGroup(visibleLayers).getBounds());
+}
+
+// Automatic framing never zooms out past this, so the map doesn't open on the
+// whole city; you can still zoom out further by hand.
+const DAY_FRAME_MIN_ZOOM = 14;
+// The day's framing, waiting for the map to be shown when it was hidden (a map
+// with no size can't be measured, and fitting then picks a wrong zoom).
+let pendingDayFrame = null;
+
+function frameDay(bounds) {
+  const size = map.getSize();
+  if (document.getElementById("map").hidden || size.x === 0 || size.y === 0) {
+    pendingDayFrame = bounds;
+    return;
+  }
+  pendingDayFrame = null;
+  const zoom = Math.max(DAY_FRAME_MIN_ZOOM, map.getBoundsZoom(bounds, false, L.point(30, 30)));
+  map.setView(bounds.getCenter(), zoom);
 }
 
 // The shared schedule's classes and blocks for one day, as dashed outlines in
@@ -1867,6 +1885,7 @@ function showView(view) {
   document.body.dataset.view = view;
   if (view === "map") {
     map.invalidateSize();
+    if (pendingDayFrame) frameDay(pendingDayFrame);
   } else if (view === "week") {
     const week = document.getElementById("week");
     if (!week.dataset.scrolled) {
