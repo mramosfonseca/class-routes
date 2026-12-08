@@ -372,8 +372,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
   let locationNote = "";
 
   function showIdle() {
-    if (byBike) button.textContent = startedAt === null ? "Start ride" : "Ride again";
-    else button.textContent = startedAt === null ? "Start walk" : "Walk again";
+    button.textContent = byBike ? "Start ride" : "Start walk";
   }
 
   function showProgress() {
