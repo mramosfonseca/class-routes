@@ -10,6 +10,9 @@ const BIKE_PATH_COLOR = "#0d9488";
 const BIKE_PATH_STYLES = {
   path: { color: BIKE_PATH_COLOR, weight: 3, opacity: 0.75, interactive: false },
   lane: { color: BIKE_PATH_COLOR, weight: 3, opacity: 0.75, dashArray: "6 6", interactive: false },
+  // Walkways where you must walk your bike: short amber dots, so they read as
+  // "stop riding" rather than another bike route.
+  dismount: { color: "#d97706", weight: 4, opacity: 0.9, dashArray: "1 7", lineCap: "round", interactive: false },
 };
 // Points are stored as whole numbers of 0.00001 degrees.
 const BIKE_POINT_SCALE = 100000;

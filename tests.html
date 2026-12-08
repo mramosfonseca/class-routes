@@ -13,22 +13,22 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=8aa39aa"></script>
-    <script src="study-spots.js?v=8aa39aa"></script>
-    <script src="added-spots.js?v=8aa39aa"></script>
-    <script src="buildings.js?v=8aa39aa"></script>
-    <script src="friends.js?v=8aa39aa"></script>
-    <script src="leaderboard.js?v=8aa39aa"></script>
-    <script src="custom-blocks.js?v=8aa39aa"></script>
-    <script src="dining-halls.js?v=8aa39aa"></script>
-    <script src="week-view.js?v=8aa39aa"></script>
-    <script src="spot-reports.js?v=8aa39aa"></script>
-    <script src="spot-details.js?v=8aa39aa"></script>
-    <script src="share-links.js?v=8aa39aa"></script>
-    <script src="trip-planner.js?v=8aa39aa"></script>
-    <script src="bike-rides.js?v=8aa39aa"></script>
-    <script src="bike-paths.js?v=8aa39aa"></script>
-    <script src="bike-map.js?v=8aa39aa"></script>
+    <script src="walk-timer.js?v=daa0fe4"></script>
+    <script src="study-spots.js?v=daa0fe4"></script>
+    <script src="added-spots.js?v=daa0fe4"></script>
+    <script src="buildings.js?v=daa0fe4"></script>
+    <script src="friends.js?v=daa0fe4"></script>
+    <script src="leaderboard.js?v=daa0fe4"></script>
+    <script src="custom-blocks.js?v=daa0fe4"></script>
+    <script src="dining-halls.js?v=daa0fe4"></script>
+    <script src="week-view.js?v=daa0fe4"></script>
+    <script src="spot-reports.js?v=daa0fe4"></script>
+    <script src="spot-details.js?v=daa0fe4"></script>
+    <script src="share-links.js?v=daa0fe4"></script>
+    <script src="trip-planner.js?v=daa0fe4"></script>
+    <script src="bike-rides.js?v=daa0fe4"></script>
+    <script src="bike-paths.js?v=daa0fe4"></script>
+    <script src="bike-map.js?v=daa0fe4"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -660,9 +660,10 @@
         assertEqual(bikePathsVisible(false, 18), false); // switch off
       });
 
-      test("the campus bike paths are all paths or lanes on campus", () => {
+      test("the campus bike paths are all paths, lanes or walk-your-bike walkways on campus", () => {
         assertEqual(BIKE_PATHS.length > 100, true);
         assertEqual(BIKE_PATHS.some(([kind]) => kind === "path") && BIKE_PATHS.some(([kind]) => kind === "lane"), true);
+        assertEqual(BIKE_PATHS.some(([kind]) => kind === "dismount"), true); // walk-your-bike walkways
         for (const [kind, packed] of BIKE_PATHS) {
           assertEqual(kind in BIKE_PATH_STYLES, true);
           const points = unpackBikePoints(packed);
