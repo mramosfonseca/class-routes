@@ -13,27 +13,26 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=5888ba0"></script>
-    <script src="gps-track.js?v=5888ba0"></script>
-    <script src="record.js?v=5888ba0"></script>
-    <script src="buffers.js?v=5888ba0"></script>
-    <script src="weather.js?v=5888ba0"></script>
-    <script src="saved-routes.js?v=5888ba0"></script>
-    <script src="study-spots.js?v=5888ba0"></script>
-    <script src="added-spots.js?v=5888ba0"></script>
-    <script src="buildings.js?v=5888ba0"></script>
-    <script src="friends.js?v=5888ba0"></script>
-    <script src="leaderboard.js?v=5888ba0"></script>
-    <script src="custom-blocks.js?v=5888ba0"></script>
-    <script src="dining-halls.js?v=5888ba0"></script>
-    <script src="week-view.js?v=5888ba0"></script>
-    <script src="spot-reports.js?v=5888ba0"></script>
-    <script src="spot-details.js?v=5888ba0"></script>
-    <script src="share-links.js?v=5888ba0"></script>
-    <script src="trip-planner.js?v=5888ba0"></script>
-    <script src="bike-rides.js?v=5888ba0"></script>
-    <script src="bike-paths.js?v=5888ba0"></script>
-    <script src="bike-map.js?v=5888ba0"></script>
+    <script src="walk-timer.js?v=756c4b2"></script>
+    <script src="gps-track.js?v=756c4b2"></script>
+    <script src="record.js?v=756c4b2"></script>
+    <script src="buffers.js?v=756c4b2"></script>
+    <script src="saved-routes.js?v=756c4b2"></script>
+    <script src="study-spots.js?v=756c4b2"></script>
+    <script src="added-spots.js?v=756c4b2"></script>
+    <script src="buildings.js?v=756c4b2"></script>
+    <script src="friends.js?v=756c4b2"></script>
+    <script src="leaderboard.js?v=756c4b2"></script>
+    <script src="custom-blocks.js?v=756c4b2"></script>
+    <script src="dining-halls.js?v=756c4b2"></script>
+    <script src="week-view.js?v=756c4b2"></script>
+    <script src="spot-reports.js?v=756c4b2"></script>
+    <script src="spot-details.js?v=756c4b2"></script>
+    <script src="share-links.js?v=756c4b2"></script>
+    <script src="trip-planner.js?v=756c4b2"></script>
+    <script src="bike-rides.js?v=756c4b2"></script>
+    <script src="bike-paths.js?v=756c4b2"></script>
+    <script src="bike-map.js?v=756c4b2"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -726,37 +725,13 @@
         assertEqual(shouldRemindToStop({ stillSince: null }, 10 * 60 * 1000), false);
       });
 
-      test("weather buffers add a share of the trip, at least a minute, and none by default", () => {
-        assertEqual(parseBufferChoice('"rain"'), "rain");
-        assertEqual(parseBufferChoice('"hail"'), "none");
-        assertEqual(parseBufferChoice(null), "none");
-        assertEqual(bufferMinutes(20, "rain"), 3); // 15% of 20
-        assertEqual(bufferMinutes(20, "snow"), 6); // 30% of 20
-        assertEqual(bufferMinutes(2, "rain"), 1); // short walks still get a minute
-        assertEqual(bufferMinutes(20, "none"), 0);
-        assertEqual(bufferMinutes(20, "rain", 40), 8); // a learned 40% replaces the preset
-      });
-
-      test("the forecast picks snow, rain or none for an hour, and only fair-weather trips set your pace", () => {
-        const forecast = parseForecast({
-          hourly: { time: ["2026-12-08T10:00", "2026-12-08T11:00", "2026-12-08T12:00"], precipitation: [0, 0.5, 0.3], snowfall: [0, 0, 0.4] },
-        });
-        assertEqual(weatherAt(forecast, "2026-12-08T10"), "none");
-        assertEqual(weatherAt(forecast, "2026-12-08T11"), "rain");
-        assertEqual(weatherAt(forecast, "2026-12-08T12"), "snow");
-        assertEqual(weatherAt(forecast, "2026-12-09T10"), null); // not covered
-        assertEqual(parseForecast({}), null);
-        assertEqual(hourKeyFor(new Date(2026, 11, 8), 9), "2026-12-08T09");
-        assertEqual(fairWeather([{ weather: "rain" }, { weather: "none" }, {}]).length, 2);
-        // The forecast URL only ever carries the fixed campus point.
-        assertEqual(forecastUrl().includes(`latitude=${CAMPUS_WEATHER_POINT.lat}`), true);
-      });
-
-      test("your own rain slowdown is learned after 3 fair and 3 rainy walks", () => {
-        const fair = { seconds: 600, meters: 900, weather: "none" }; // about 3.4 mph
-        const rainy = { seconds: 720, meters: 900, weather: "rain" }; // 20% slower
-        assertEqual(learnedBufferPercent([fair, fair, fair, rainy, rainy], "rain", MIN_WALKING_MPH, MAX_WALKING_MPH), null);
-        assertEqual(learnedBufferPercent([fair, fair, fair, rainy, rainy, rainy], "rain", MIN_WALKING_MPH, MAX_WALKING_MPH), 20);
+      test("extra time is a whole number of minutes from 0 to 15, and none by default", () => {
+        assertEqual(parseExtraMinutes("5"), 5);
+        assertEqual(parseExtraMinutes("16"), 0);
+        assertEqual(parseExtraMinutes("2.5"), 0);
+        assertEqual(parseExtraMinutes(null), 0);
+        assertEqual(extraMinutesNote(3), " · includes 3 min extra");
+        assertEqual(extraMinutesNote(0), "");
       });
 
       test("labeled stops become your usual delays, leaving out stops you chose", () => {
@@ -800,6 +775,31 @@
         assertEqual(simplifyPath(straight, SAVED_ROUTE_SIMPLIFY_METERS, metersBetween).length, 2);
         const corner = [...Array.from({ length: 20 }, (_, i) => east(i * 5)), ...Array.from({ length: 20 }, (_, i) => east(95, (i + 1) * 5))];
         assertEqual(simplifyPath(corner, SAVED_ROUTE_SIMPLIFY_METERS, metersBetween).length, 3);
+      });
+
+      test("a class trip counts only when you start within 100 m of where it begins", () => {
+        const foellinger = { lat: 40.1059, lng: -88.2272 };
+        assertEqual(startCheck({ lat: 40.1065, lng: -88.2272 }, foellinger, metersBetween).isNear, true); // about 67 m
+        const far = startCheck({ lat: 40.1095, lng: -88.2272 }, foellinger, metersBetween); // about 400 m
+        assertEqual(far.isNear, false);
+        assertEqual(Math.round(far.meters / 10) * 10, 400);
+      });
+
+      test("a point tapped on the map is a dropped pin, rounded to about a meter", () => {
+        const pin = droppedPin(40.1123456, -88.2287654);
+        assertEqual(`${pin.lat} ${pin.lng} ${pin.name}`, "40.11235 -88.22877 Dropped pin");
+      });
+
+      test("an added spot can be a place to get food, and that survives saving and share links", () => {
+        const spot = { id: "added-1", name: "Cafe nook", percentFull: 40, lat: 40.11, lng: -88.23, food: true };
+        assertEqual(parseAddedSpots(JSON.stringify([spot]))[0].food, true);
+        const older = { id: "added-2", name: "Old spot", percentFull: 40, lat: 40.11, lng: -88.23 };
+        assertEqual(parseAddedSpots(JSON.stringify([older]))[0].food, false); // saved before the choice existed
+        const shared = decodeShare(encodeShare({ addedSpots: [spot], editedHours: {}, editedFullness: {} }));
+        assertEqual(shared.addedSpots[0].food, true);
+        // Built-in spots: food means you can get food there, not just that eating is allowed.
+        assertEqual(STUDY_SPOTS.find((s) => s.id === "ugl").food, false);
+        assertEqual(STUDY_SPOTS.find((s) => s.id === "cafe-paradiso").food, true);
       });
 
       test("bike path points unpack from first point plus changes", () => {

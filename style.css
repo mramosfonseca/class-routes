@@ -954,7 +954,20 @@ button.close-x {
   background: var(--panel);
 }
 
-/* "Extra time:" before the weather buffer chips. */
+/* The Extra time slider above the walks. */
+.extra-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.extra-time input {
+  flex: 1;
+  min-height: 44px;
+}
+
+/* "Extra time" label. */
 .buffer-label {
   align-self: center;
   color: var(--muted);
@@ -975,6 +988,32 @@ button.close-x {
 .stop-label-row {
   align-items: center;
   margin-bottom: 6px;
+}
+
+/* Each trip box with its 📍 Pick on map button beside it. */
+.trip-input-row {
+  display: flex;
+  gap: 4px;
+}
+
+.trip-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.trip-pick {
+  padding: 2px 8px;
+}
+
+.trip-pick[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+}
+
+/* Started far from where a class trip begins: record it as a free trip? */
+.start-warning {
+  flex-basis: 100%;
+  align-items: center;
+  margin-top: 6px;
 }
 
 /* Saving a recorded path as a route, and a leg's Saved routes section. */

@@ -8,8 +8,8 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
     />
-    <link rel="stylesheet" href="style.css?v=5888ba0" />
-    <script src="theme.js?v=5888ba0"></script>
+    <link rel="stylesheet" href="style.css?v=756c4b2" />
+    <script src="theme.js?v=756c4b2"></script>
   </head>
   <body>
     <header>
@@ -74,13 +74,6 @@
             <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
             <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
           </div>
-          <div class="buffer-choice spot-filters" role="group" aria-label="Extra time for weather" title="Adds extra time between classes for weather: leave-by times move earlier">
-            <span class="buffer-label">Extra time:</span>
-            <button type="button" class="chip" data-buffer="none" aria-pressed="true">None</button>
-            <button type="button" class="chip" data-buffer="rain" aria-pressed="false">🌧 Rain +15%</button>
-            <button type="button" class="chip" data-buffer="snow" aria-pressed="false">❄ Snow +30%</button>
-            <button type="button" class="chip" data-buffer="auto" aria-pressed="false" title="Uses the hourly forecast for campus (asked for a fixed campus point, never your location)">🌤 Forecast</button>
-          </div>
           <div class="start-row">
             <span id="start-text" class="status"></span>
             <button id="start-pick" type="button" class="secondary">Pick on map</button>
@@ -98,6 +91,7 @@
             <button type="button" class="chip" data-filter="openOnly" aria-pressed="true">Open only</button>
             <button type="button" class="chip" data-filter="quiet" aria-pressed="false">Quiet</button>
             <button type="button" class="chip" data-filter="outlets" aria-pressed="false">Outlets</button>
+            <button type="button" class="chip" data-filter="food" aria-pressed="false" title="Only places where you can get food">Food</button>
           </div>
           <ol id="spot-list" class="spot-list"></ol>
         </details>
@@ -160,6 +154,10 @@
               Name
               <input id="new-spot-name" type="text" maxlength="40" placeholder="DCL second floor" />
             </label>
+            <label class="spot-toggle">
+              <input id="new-spot-food" type="checkbox" />
+              A place to get food
+            </label>
             <p class="status">After you place it, set how full it is from its popup.</p>
             <p id="spot-form-message" class="status" role="status"></p>
             <button id="place-spot" type="submit">Place it on the map</button>
@@ -173,6 +171,11 @@
         <div id="start-banner" class="placing-banner start-banner" role="status" hidden>
           <span>Tap the map where you start your day.</span>
           <button id="start-cancel" type="button" class="secondary">Cancel</button>
+        </div>
+        <!-- Shown instead of the trip panel while picking From or To on the map. -->
+        <div id="trip-pick-banner" class="placing-banner start-banner" role="status" hidden>
+          <span id="trip-pick-text">Tap the map to set From.</span>
+          <button id="trip-pick-cancel" type="button" class="secondary">Cancel</button>
         </div>
         <!-- The trip panel opens in the map's top-right corner, from the button above the map.
              Addresses are looked up with OpenStreetMap's address search (see trip-planner.js). -->
@@ -190,11 +193,17 @@
             <form id="trip-form" class="trip-form" novalidate>
               <label>
                 From
-                <input id="trip-from" type="text" list="trip-places" maxlength="100" autocomplete="off" placeholder="Siebel, or 201 N Goodwin Ave" />
+                <span class="trip-input-row">
+                  <input id="trip-from" type="text" maxlength="100" autocomplete="off" placeholder="Siebel, an address, or 📍" />
+                  <button type="button" class="secondary trip-pick" data-pick="from" title="Pick From by tapping the map" aria-label="Pick From on the map">📍</button>
+                </span>
               </label>
               <label>
                 To
-                <input id="trip-to" type="text" list="trip-places" maxlength="100" autocomplete="off" placeholder="ARC, or an address" />
+                <span class="trip-input-row">
+                  <input id="trip-to" type="text" maxlength="100" autocomplete="off" placeholder="ARC, an address, or 📍" />
+                  <button type="button" class="secondary trip-pick" data-pick="to" title="Pick To by tapping the map" aria-label="Pick To on the map">📍</button>
+                </span>
               </label>
               <div class="trip-actions">
                 <button id="trip-find" type="submit">Find times</button>
@@ -205,7 +214,6 @@
               </div>
               <p id="trip-message" class="status" role="status"></p>
             </form>
-            <datalist id="trip-places"></datalist>
             <p id="trip-step" class="trip-step"></p>
             <div id="trip-result" class="trip-result" aria-live="polite"></div>
           </div>
@@ -271,6 +279,12 @@
             <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
             <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
           </div>
+          <label class="extra-time" title="Adds this much time to every walk or ride between classes, for weather, crowds or anything else; leave-by times move earlier">
+            <span class="buffer-label">Extra time between classes</span>
+            <input id="extra-minutes" type="range" min="0" max="15" step="1" value="0" />
+            <span id="extra-minutes-value">0 min</span>
+          </label>
+          <p class="status">Adds to walk and ride times and moves leave-by times in Walks; recording isn't affected.</p>
           <label class="record-pick" for="record-leg">Trip</label>
           <select id="record-leg"></select>
           <p id="record-note" class="status"></p>
@@ -294,27 +308,26 @@
       </dialog>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="buildings.js?v=5888ba0"></script>
-    <script src="walk-timer.js?v=5888ba0"></script>
-    <script src="gps-track.js?v=5888ba0"></script>
-    <script src="record.js?v=5888ba0"></script>
-    <script src="buffers.js?v=5888ba0"></script>
-    <script src="weather.js?v=5888ba0"></script>
-    <script src="saved-routes.js?v=5888ba0"></script>
-    <script src="study-spots.js?v=5888ba0"></script>
-    <script src="added-spots.js?v=5888ba0"></script>
-    <script src="friends.js?v=5888ba0"></script>
-    <script src="leaderboard.js?v=5888ba0"></script>
-    <script src="custom-blocks.js?v=5888ba0"></script>
-    <script src="dining-halls.js?v=5888ba0"></script>
-    <script src="week-view.js?v=5888ba0"></script>
-    <script src="spot-reports.js?v=5888ba0"></script>
-    <script src="spot-details.js?v=5888ba0"></script>
-    <script src="share-links.js?v=5888ba0"></script>
-    <script src="trip-planner.js?v=5888ba0"></script>
-    <script src="bike-rides.js?v=5888ba0"></script>
-    <script src="bike-paths.js?v=5888ba0"></script>
-    <script src="bike-map.js?v=5888ba0"></script>
-    <script src="app.js?v=5888ba0"></script>
+    <script src="buildings.js?v=756c4b2"></script>
+    <script src="walk-timer.js?v=756c4b2"></script>
+    <script src="gps-track.js?v=756c4b2"></script>
+    <script src="record.js?v=756c4b2"></script>
+    <script src="buffers.js?v=756c4b2"></script>
+    <script src="saved-routes.js?v=756c4b2"></script>
+    <script src="study-spots.js?v=756c4b2"></script>
+    <script src="added-spots.js?v=756c4b2"></script>
+    <script src="friends.js?v=756c4b2"></script>
+    <script src="leaderboard.js?v=756c4b2"></script>
+    <script src="custom-blocks.js?v=756c4b2"></script>
+    <script src="dining-halls.js?v=756c4b2"></script>
+    <script src="week-view.js?v=756c4b2"></script>
+    <script src="spot-reports.js?v=756c4b2"></script>
+    <script src="spot-details.js?v=756c4b2"></script>
+    <script src="share-links.js?v=756c4b2"></script>
+    <script src="trip-planner.js?v=756c4b2"></script>
+    <script src="bike-rides.js?v=756c4b2"></script>
+    <script src="bike-paths.js?v=756c4b2"></script>
+    <script src="bike-map.js?v=756c4b2"></script>
+    <script src="app.js?v=756c4b2"></script>
   </body>
 </html>

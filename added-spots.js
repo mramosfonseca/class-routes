@@ -41,6 +41,8 @@ function parseAddedSpots(json) {
       percentFull: spot.percentFull ?? PERCENT_FOR_OLD_LEVEL[spot.level],
       lat: spot.lat,
       lng: spot.lng,
+      // A place to get food, chosen when adding it. Older spots didn't have it.
+      food: spot.food === true,
     }))
     .filter(
       (spot) =>

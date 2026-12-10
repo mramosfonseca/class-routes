@@ -2,6 +2,9 @@
 // Locations are real; seat counts and crowd levels are made-up sample data
 // until the app has a real source for them.
 
+// food: true where you can get food (a café or food court in or right next to
+// the spot), not just where eating is allowed.
+
 // Hours use a 0–24 clock, with times past midnight written as 24+ (26 = 2 AM).
 const STUDY_SPOTS = [
   { id: "siebel-basement", name: "Siebel Center basement lounge", type: "lounge", lat: 40.113906, lng: -88.224778, seats: 60, open: 6, close: 26, quiet: false, outlets: true, food: true, note: "Couches and whiteboards near the café. Busy with CS project groups in the afternoon." },
@@ -19,7 +22,7 @@ const STUDY_SPOTS = [
   { id: "krannert", name: "Krannert Center lobby", type: "lobby", lat: 40.1082, lng: -88.2244, seats: 70, open: 9, close: 22, quiet: true, outlets: true, food: true, busyFactor: 0.7, note: "Wide, quiet lobby during the day. Busier before evening performances." },
   { id: "bif", name: "BIF atrium", type: "atrium", lat: 40.103703, lng: -88.230928, seats: 120, open: 7, close: 23, quiet: false, outlets: true, food: true, note: "Busy central atrium with group study rooms upstairs." },
   { id: "main-library", name: "Main Library", type: "library", big: true, lat: 40.105, lng: -88.22861, seats: 700, open: 8, close: 24, quiet: true, outlets: true, food: false, note: "The main research library, with several quiet reading rooms." },
-  { id: "ugl", name: "Undergraduate Library", type: "library", big: true, lat: 40.1047, lng: -88.2277, seats: 600, open: 7, close: 26, quiet: false, outlets: true, food: true, note: "Open late, which makes it the default. Expect a crowd after 8 PM." },
+  { id: "ugl", name: "Undergraduate Library", type: "library", big: true, lat: 40.1047, lng: -88.2277, seats: 600, open: 7, close: 26, quiet: false, outlets: true, food: false, note: "Open late, which makes it the default. Expect a crowd after 8 PM." },
   { id: "buell", name: "Temple Buell Hall ground floor", type: "atrium", lat: 40.1022, lng: -88.2281, seats: 35, open: 8, close: 22, quiet: false, outlets: true, food: false, note: "Gallery-style open space. Tables near the windows go first." },
   { id: "funk-aces", name: "Funk ACES Library", type: "library", lat: 40.1028, lng: -88.2253, seats: 350, open: 8, close: 24, quiet: true, outlets: true, food: false, note: "Large and often overlooked. Usually has space when UGL is full." },
   { id: "illini-grove", name: "Illini Grove picnic tables", type: "outdoor", lat: 40.1017, lng: -88.2208, seats: 40, open: 7, close: 20, quiet: true, outlets: false, food: false, note: "Shaded tables in the grove, weather permitting." },

@@ -67,6 +67,13 @@ function bikeTotalText(minutesByBike, walkMinutes, isYourSpeed) {
   return `${minutesByBike} min by bike, ${how} · walking takes ${walkMinutes} min`;
 }
 
+// A point picked by tapping the map ("📍"): it has no name, so it's called a
+// dropped pin. Rounded to about 1 m.
+const DROPPED_PIN_NAME = "Dropped pin";
+function droppedPin(lat, lng) {
+  return { lat: Math.round(lat * 100000) / 100000, lng: Math.round(lng * 100000) / 100000, name: DROPPED_PIN_NAME };
+}
+
 // What's wrong with a typed place, or "" if it's fine to look up.
 function tripQueryError(query, which) {
   const text = query.trim();

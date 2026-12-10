@@ -9,6 +9,16 @@ function suggestLegIndex(legs, nowMinute) {
   return next === -1 ? 0 : next;
 }
 
+// A class trip counts only if you start within this distance of where it
+// begins; farther away, the timer offers to record a free trip instead.
+const START_RADIUS_METERS = 100;
+
+// How far you are from where a trip begins, and whether that's close enough.
+function startCheck(point, origin, measure) {
+  const meters = measure(point, origin);
+  return { meters, isNear: meters <= START_RADIUS_METERS };
+}
+
 // A free trip's start or end is named after the closest known place within
 // this distance; farther away it's just "Somewhere".
 const FREE_TRIP_PLACE_METERS = 150;
@@ -32,4 +42,33 @@ const FREE_TRIP_REMINDER_SECONDS = 10 * 60;
 
 function shouldRemindToStop(track, now) {
   return track.stillSince !== null && (now - track.stillSince) / 1000 >= FREE_TRIP_REMINDER_SECONDS;
+}
+
+// What made you stop, picked after a trip. "My choice" stops (coffee, talking)
+// aren't roadblocks, so they don't count toward your usual delays.
+const STOP_REASONS = {
+  light: "Traffic light",
+  crowd: "Crowd",
+  construction: "Construction",
+  weather: "Weather",
+  choice: "My choice",
+};
+
+// Your usual roadblocks from labeled stops, most frequent first:
+// [{ near, averageSeconds, count }], at most `limit`.
+function usualDelays(trips, limit = 3) {
+  const byPlace = new Map();
+  for (const trip of trips) {
+    for (const stop of trip.stops ?? []) {
+      if (!stop.reason || stop.reason === "choice" || !Object.hasOwn(STOP_REASONS, stop.reason)) continue;
+      const entry = byPlace.get(stop.near) ?? { near: stop.near, total: 0, count: 0 };
+      entry.total += stop.seconds;
+      entry.count += 1;
+      byPlace.set(stop.near, entry);
+    }
+  }
+  return [...byPlace.values()]
+    .sort((a, b) => b.count - a.count || b.total - a.total)
+    .slice(0, limit)
+    .map(({ near, total, count }) => ({ near, averageSeconds: total / count, count }));
 }

@@ -9,7 +9,7 @@ const RIDES_STORAGE_KEY = "class-routes.rides";
 const SAVED_ROUTES_STORAGE_KEY = "class-routes.saved-routes";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
 const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
-const TRAVEL_BUFFER_STORAGE_KEY = "class-routes.travel-buffer";
+const TRAVEL_BUFFER_STORAGE_KEY = "class-routes.extra-minutes";
 const STARTING_POINT_STORAGE_KEY = "class-routes.starting-point";
 const SPOT_REPORTS_STORAGE_KEY = "class-routes.spot-reports";
 const MINUTES_FROM_ENTRANCE_TO_ROOM = 2;
@@ -95,8 +95,8 @@ const shownSavedSlots = new Set();
 const openSavedRouteTrips = new Set();
 // How the Walks section gets you between classes ("walk" or "bike").
 let travelMode = loadSaved(TRAVEL_MODE_STORAGE_KEY, parseTravelMode);
-// Extra time between classes for weather: "none", "rain" or "snow" (buffers.js).
-let travelBuffer = loadSaved(TRAVEL_BUFFER_STORAGE_KEY, parseBufferChoice);
+// Extra minutes added to every walk or ride between classes (buffers.js).
+let extraMinutes = loadSaved(TRAVEL_BUFFER_STORAGE_KEY, parseExtraMinutes);
 let editingBlockId = null;
 // The name and color of a spot waiting for a map click to place it.
 let pendingSpot = null;
@@ -105,7 +105,7 @@ let pendingSpot = null;
 let startingPoint = loadSaved(STARTING_POINT_STORAGE_KEY, parseStartingPoint);
 let pickingStartingPoint = false;
 let selectedDay = new Date().getDay();
-let spotFilters = { openOnly: true, quiet: false, outlets: false };
+let spotFilters = { openOnly: true, quiet: false, outlets: false, food: false };
 
 // Older saves only had a building and a start time, so fill in the newer fields.
 function upgradeClass(entry) {
@@ -378,8 +378,10 @@ function showPaceNote(paceJustChanged = false) {
 // prediction or on time, and is named after the nearest places at its ends.
 function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk", onRunningChange = () => {} }) {
   const byBike = mode === "bike";
-  const isFree = to === null;
-  const destination = isFree ? null : placeOf(to);
+  // A class trip can become a free trip if you start far from where it begins.
+  let isFree = to === null;
+  let destination = isFree ? null : placeOf(to);
+  let startChecked = false;
   let firstPoint = null;
   let lastPoint = null;
   const timer = document.createElement("div");
@@ -439,7 +441,6 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       near: nearestPlaceName(stop, places, metersBetween),
       reason: null,
     }));
-    const weather = tripWeather(now);
     const date = now.toISOString();
     if (isFree) {
       // With nothing measured there's no route to fall back on.
@@ -460,7 +461,6 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
         onTime: null,
         free: true,
         stops: savedStops,
-        weather,
         date,
       });
       readout.textContent = `${tripFrom} → ${tripTo}: ${formatElapsed(seconds)}, ${Math.round(meters)} m.${stoppedNote} Saved.`;
@@ -483,7 +483,6 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       routeMeters: Math.round(routeMeters),
       onTime,
       stops: savedStops,
-      weather,
       date,
     });
     const verdict =
@@ -518,6 +517,30 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       const saidBackup = button.dataset.slot === "backup" && hadBest;
       box.textContent = saidBackup ? "Saved as your backup route." : "Saved as your best route; the map shows it for this trip.";
       renderRoutes();
+    });
+    timer.appendChild(box);
+  }
+
+  // You started far from where this trip begins: offer to record it as a free
+  // trip (no prediction or on time) or keep it as the class trip.
+  function showStartWarning(meters) {
+    const box = document.createElement("div");
+    box.className = "start-warning spot-filters";
+    box.innerHTML =
+      `<span>You're about ${Math.round(meters)} m from ${escapeHtml(classPlace(from))}, more than ${START_RADIUS_METERS} m from where this trip starts.</span>` +
+      '<button type="button" class="chip" data-choice="free">Record as a free trip</button>' +
+      '<button type="button" class="chip" data-choice="keep">Keep this trip</button>';
+    box.addEventListener("click", (event) => {
+      const choice = event.target.closest("button[data-choice]");
+      if (!choice) return;
+      if (choice.dataset.choice === "free") {
+        isFree = true;
+        destination = null;
+        metersLeft = null;
+        if (tick !== null) button.textContent = "Stop";
+        showProgress();
+      }
+      box.remove();
     });
     timer.appendChild(box);
   }
@@ -570,6 +593,11 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
         firstPoint ??= point;
         lastPoint = point;
         locationNote = "";
+        if (!isFree && !startChecked) {
+          startChecked = true;
+          const { meters, isNear } = startCheck(point, placeOf(from), metersBetween);
+          if (!isNear) showStartWarning(meters);
+        }
         if (isFree) {
           showProgress();
           return;
@@ -595,6 +623,8 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       button.textContent = isFree ? "Stop" : "I've arrived";
       timer.querySelector(".stop-labels")?.remove();
       timer.querySelector(".route-save")?.remove();
+      timer.querySelector(".start-warning")?.remove();
+      startChecked = false;
       onRunningChange(true);
       startWatchingLocation();
       showProgress();
@@ -653,7 +683,7 @@ function legTimingHtml(from, to, minutes) {
 }
 
 function walkLegItem(from, to, leg, walkMinutes) {
-  const { extra, note } = legBuffer(walkMinutes, from, to, "walk");
+  const { extra, note } = legBuffer();
   const item = document.createElement("li");
   item.style.borderLeftColor = colorFor(to);
   item.innerHTML =
@@ -671,7 +701,7 @@ function walkLegItem(from, to, leg, walkMinutes) {
 function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   const speed = bikingSpeed(rides);
   const minutes = bikeTripMinutes(bikeLeg.seconds, bikeLeg.meters, speed);
-  const { extra, note } = legBuffer(minutes, from, to, "bike");
+  const { extra, note } = legBuffer();
   const best = drawSavedRoutes(from, to, "bike");
   L.polyline(best?.path ?? bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
     .bindTooltip(`${minutes + extra} min by bike${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
@@ -741,64 +771,9 @@ function setUpBikePaths() {
 
 // ---- Travel buffers (see buffers.js) ----
 
-// The hourly forecast for campus (weather.js), loaded only while Extra time
-// is "Forecast", and kept for an hour.
-const FORECAST_KEEP_MS = 60 * 60 * 1000;
-let forecast = null;
-let forecastLoadedAt = 0;
-let forecastPromise = null;
-
-function loadForecast() {
-  if (forecast && Date.now() - forecastLoadedAt < FORECAST_KEEP_MS) return Promise.resolve(forecast);
-  forecastPromise ??= fetch(forecastUrl())
-    .then((response) => (response.ok ? response.json() : null))
-    .then((json) => {
-      forecast = parseForecast(json);
-      forecastLoadedAt = Date.now();
-      return forecast;
-    })
-    .catch(() => null)
-    .finally(() => {
-      forecastPromise = null;
-    });
-  return forecastPromise;
-}
-
-// The date of the day picked above: today, or that weekday later this week.
-function dateForSelectedDay() {
-  const date = new Date();
-  date.setDate(date.getDate() + ((selectedDay - date.getDay() + 7) % 7));
-  return date;
-}
-
-// The weather to plan a leg for: your Extra time choice, or with Forecast,
-// the forecast for the hour you'd arrive.
-function legWeather(from, to) {
-  if (travelBuffer !== "auto") return travelBuffer;
-  const minute = to.isStartingPoint ? toMinutes(from.time) + from.lengthMinutes : toMinutes(to.time);
-  return weatherAt(forecast, hourKeyFor(dateForSelectedDay(), Math.min(23, Math.floor(minute / 60)))) ?? "none";
-}
-
-// A leg's extra minutes and its note, using your own learned slowdown in that
-// weather once there are enough trips, otherwise the preset.
-function legBuffer(minutes, from, to, mode) {
-  const weather = legWeather(from, to);
-  if (weather === "none") return { extra: 0, note: "" };
-  const learned =
-    mode === "bike"
-      ? learnedBufferPercent(rides, weather, MIN_RIDING_MPH, MAX_RIDING_MPH)
-      : learnedBufferPercent(walks, weather, MIN_WALKING_MPH, MAX_WALKING_MPH);
-  const extra = bufferMinutes(minutes, weather, learned ?? TRAVEL_BUFFERS[weather].percent);
-  const sources = [travelBuffer === "auto" ? "forecast" : null, learned !== null ? "your pace" : null].filter(Boolean);
-  const how = sources.length > 0 ? `, ${sources.join(", ")}` : "";
-  return { extra, note: extra > 0 ? ` · includes ${extra} min extra (${TRAVEL_BUFFERS[weather].label.toLowerCase()}${how})` : "" };
-}
-
-// The weather to save with a finished trip, for learning: the forecast for
-// now with Forecast on, your Rain or Snow choice, or null (counted as fair).
-function tripWeather(now) {
-  if (travelBuffer === "auto") return weatherAt(forecast, hourKeyFor(now, now.getHours()));
-  return travelBuffer === "none" ? null : travelBuffer;
+// The extra minutes for a leg, and the note shown with it.
+function legBuffer() {
+  return { extra: extraMinutes, note: extraMinutesNote(extraMinutes) };
 }
 
 // Saves the reason for a stop into its trip, then updates your usual delays.
@@ -830,18 +805,23 @@ function renderUsualDelays() {
         ".";
 }
 
-// The Extra time chips above the walks: None / Rain / Snow / Forecast.
+// The Extra time slider above the walks: 0–15 minutes added to every leg.
 function setUpTravelBuffer() {
-  const buttons = document.querySelectorAll(".buffer-choice .chip");
-  const show = () => buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.buffer === travelBuffer)));
-  buttons.forEach((button) =>
-    button.addEventListener("click", () => {
-      travelBuffer = button.dataset.buffer;
-      saveToStorage(TRAVEL_BUFFER_STORAGE_KEY, travelBuffer);
-      show();
-      renderRoutes();
-    }),
-  );
+  const slider = document.getElementById("extra-minutes");
+  const label = document.getElementById("extra-minutes-value");
+  const show = () => {
+    slider.value = String(extraMinutes);
+    label.textContent = `${extraMinutes} min`;
+  };
+  slider.addEventListener("input", () => {
+    extraMinutes = Number(slider.value);
+    label.textContent = `${extraMinutes} min`;
+  });
+  // Redraw once the slider is let go, not on every step of dragging.
+  slider.addEventListener("change", () => {
+    saveToStorage(TRAVEL_BUFFER_STORAGE_KEY, extraMinutes);
+    renderRoutes();
+  });
   show();
 }
 
@@ -1180,7 +1160,8 @@ async function renderTrip() {
 }
 
 // The "Time between two points" panel in the map's corner: type a start and an
-// end, press Find times, then switch between Walk and Bike.
+// end (or pick each with 📍 and a tap on the map), press Find times, then
+// switch between Walk and Bike.
 function setUpTripControl() {
   const control = document.getElementById("trip-control");
   const toggle = document.getElementById("trip-toggle");
@@ -1201,12 +1182,76 @@ function setUpTripControl() {
     message.className = isError ? "form-error" : "status";
   }
 
-  // Suggestions under the boxes: the places the app knows by name.
-  function fillSuggestions() {
-    document.getElementById("trip-places").innerHTML = tripPlaces()
-      .map((place) => `<option value="${escapeHtml(place.name)}"></option>`)
-      .join("");
+  // Points picked by tapping the map, by box ("from" / "to"). Typing in a
+  // box replaces its pin.
+  const pinned = { from: null, to: null };
+  let picking = null;
+  const inputs = { from: fromInput, to: toInput };
+  const mapElement = document.getElementById("map");
+
+  // Waits for a tap on the map for From or To (null stops waiting). While
+  // waiting, the panel steps aside (hidden, not closed, so nothing typed is
+  // lost) and a banner with Cancel takes its place; taps on study spots reach
+  // the map instead of opening popups. Every way of stopping goes through
+  // here, so the panel always comes back.
+  const pickBanner = document.getElementById("trip-pick-banner");
+  L.DomEvent.disableClickPropagation(pickBanner);
+  const PickBannerControl = L.Control.extend({ onAdd: () => pickBanner });
+  new PickBannerControl({ position: "topright" }).addTo(map);
+
+  function setPicking(which) {
+    picking = which;
+    mapElement.classList.toggle("picking-start", which !== null);
+    control.querySelectorAll(".trip-pick").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.pick === which)));
+    control.hidden = which !== null;
+    pickBanner.hidden = which === null;
+    if (which) document.getElementById("trip-pick-text").textContent = `Tap the map to set ${which === "from" ? "From" : "To"}.`;
   }
+
+  document.getElementById("trip-pick-cancel").addEventListener("click", () => setPicking(null));
+
+  control.querySelectorAll(".trip-pick").forEach((button) =>
+    button.addEventListener("click", () => {
+      // Placing a study spot or a starting point also waits for a tap; only one can wait.
+      if (pendingSpot) document.getElementById("cancel-placing").click();
+      if (pickingStartingPoint) document.getElementById("start-cancel").click();
+      setPicking(picking === button.dataset.pick ? null : button.dataset.pick);
+    }),
+  );
+  // Shows the pins dropped so far while the other place is still missing, so
+  // you can see where you tapped (A for From, B for To).
+  function showDroppedPins() {
+    if (fromInput.value.trim() && toInput.value.trim()) return; // the trip draws its own pins
+    tripLayer.clearLayers();
+    if (pinned.from) tripPin(pinned.from, "A").addTo(tripLayer);
+    if (pinned.to) tripPin(pinned.to, "B").addTo(tripLayer);
+  }
+
+  for (const which of ["from", "to"]) {
+    inputs[which].addEventListener("input", () => {
+      pinned[which] = null;
+      showDroppedPins();
+    });
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && picking) {
+      setPicking(null);
+      showMessage("");
+    }
+  });
+  document.getElementById("add-spot-toggle").addEventListener("click", () => setPicking(null));
+  document.getElementById("start-pick").addEventListener("click", () => setPicking(null));
+  map.on("click", (event) => {
+    if (!picking || pendingSpot || pickingStartingPoint) return;
+    const which = picking;
+    pinned[which] = droppedPin(event.latlng.lat, event.latlng.lng);
+    inputs[which].value = DROPPED_PIN_NAME;
+    setPicking(null);
+    showMessage("");
+    // Both places set: find the times right away; otherwise show the pin so far.
+    if (fromInput.value.trim() && toInput.value.trim()) form.requestSubmit();
+    else showDroppedPins();
+  });
 
   function showPanel(isOpen) {
     panel.hidden = !isOpen;
@@ -1219,7 +1264,6 @@ function setUpTripControl() {
       fromInput.focus();
       return;
     }
-    fillSuggestions();
     showMessage("");
     showPanel(true);
     revealMap();
@@ -1228,6 +1272,9 @@ function setUpTripControl() {
   document.getElementById("trip-close").addEventListener("click", () => {
     Object.assign(trip, { from: null, to: null, walk: null, bike: null });
     form.reset();
+    pinned.from = null;
+    pinned.to = null;
+    setPicking(null);
     showMessage("");
     showPanel(false);
   });
@@ -1246,8 +1293,8 @@ function setUpTripControl() {
     findButton.disabled = true;
     showMessage("Looking up the places…");
     try {
-      const from = await findTripPlace(fromInput.value);
-      const to = from ? await findTripPlace(toInput.value) : null;
+      const from = pinned.from ?? (await findTripPlace(fromInput.value));
+      const to = from ? (pinned.to ?? (await findTripPlace(toInput.value))) : null;
       const missing = !from ? fromInput.value : !to ? toInput.value : null;
       if (missing !== null) {
         showMessage(
@@ -1318,7 +1365,6 @@ async function renderRoutes() {
   const [legs, bikeLegs] = await Promise.all([
     routesFor("foot"),
     byBike ? routesFor("bike") : null,
-    travelBuffer === "auto" ? loadForecast() : null,
   ]);
   if (generation !== routeGeneration) return;
 
@@ -1338,7 +1384,7 @@ async function renderRoutes() {
     }
     const best = drawSavedRoutes(from, to, "walk");
     L.polyline(best?.path ?? leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
-      .bindTooltip(`${walkMinutes + legBuffer(walkMinutes, from, to, "walk").extra} min walk${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
+      .bindTooltip(`${walkMinutes + legBuffer().extra} min walk${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
       .addTo(routeLayer);
     legList.appendChild(walkLegItem(from, to, leg, walkMinutes));
   });
@@ -1348,7 +1394,6 @@ async function renderRoutes() {
   const anyEstimates = [...legs, ...(bikeLegs ?? [])].some((leg) => leg.isEstimate);
   const notes = [];
   if (anyEstimates) notes.push("Couldn't reach the routing service, so some routes are straight-line estimates.");
-  if (travelBuffer === "auto" && !forecast) notes.push("Couldn't get the forecast, so no extra time was added.");
   status.textContent = notes.join(" ");
   // Frame the walks together with the study spots, so both are visible at once.
   const visibleLayers = [...routeLayer.getLayers(), ...spotLayer.getLayers()];
@@ -1693,11 +1738,11 @@ function infoListHtml(rows) {
   return `<ul class="spot-details">${items}</ul>`;
 }
 
-// What kind of spot it is: "Library · Quiet · Outlets · Food allowed". Used by
+// What kind of spot it is: "Library · Quiet · Outlets · Food here". Used by
 // the popup and the Info dropdown.
 function spotFeatures(spot) {
   const features = [SPOT_TYPE_LABELS[spot.type], spot.quiet ? "Quiet" : "Lively", spot.outlets ? "Outlets" : "No outlets"];
-  if (spot.food) features.push("Food allowed");
+  if (spot.food) features.push("Food here");
   return features.join(" · ");
 }
 
@@ -1723,7 +1768,7 @@ function spotInfoRows(spot, status) {
 
 // The same for a spot you added, which only knows what you told it.
 function addedSpotInfoRows(spot, view) {
-  const rows = [["How full", addedSpotFullness(view)]];
+  const rows = [["How full", addedSpotFullness(view)], ["Food", spot.food ? "A place to get food" : "Not marked"]];
   if (view.reportCount !== null) rows.push(["Prediction", describePrediction(view.reportCount, selectedDay)]);
   rows.push(["Hours", hoursText(editedHours[spot.id])], ...describeSpotDetails(editedDetails[spot.id] ?? {}));
   return rows;
@@ -1983,6 +2028,8 @@ function spotMatchesFilters(spot, status) {
   if (spotFilters.openOnly && status.level === "closed") return false;
   if (spotFilters.quiet && !spot.quiet) return false;
   if (spotFilters.outlets && !spot.outlets) return false;
+  // Food: places where you can get food.
+  if (spotFilters.food && !spot.food) return false;
   return true;
 }
 
@@ -2070,11 +2117,14 @@ function renderSpots() {
 }
 
 // Spots the user added are colored by how full they said it is (gray outside any
-// hours they set) and ignore the filters, since the app knows nothing about their
-// quiet or outlets.
+// hours they set). They ignore Open only, Quiet and Outlets, since the app knows
+// nothing about those; Food hides the ones not marked as a place to get food.
 function renderAddedSpots() {
   const hour = selectedSpotHour();
   for (const spot of addedSpots) {
+    // The Food filter is the one filter added spots have an answer for. Their
+    // list below stays complete, so they can still be found and removed.
+    if (spotFilters.food && !spot.food) continue;
     const view = addedSpotView(spot, hour);
     const marker = L.marker([spot.lat, spot.lng], spotMarkerOptions(view.levelName, 9, true))
       .bindPopup(addedSpotPopup(spot, view))
@@ -2177,7 +2227,7 @@ function setUpAddSpotForm() {
       showMessage(problem, true);
       return;
     }
-    pendingSpot = { name, percentFull: DEFAULT_ADDED_PERCENT };
+    pendingSpot = { name, percentFull: DEFAULT_ADDED_PERCENT, food: document.getElementById("new-spot-food").checked };
     document.getElementById("placing-text").textContent = `Click the map where ${name} is.`;
     showState("placing");
     revealMap();
