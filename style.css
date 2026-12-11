@@ -1,51 +1,66 @@
 :root {
-  --bg: #f8fafc;
+  /* UIUC colors: Illini Blue #13294B header with an Illini Orange #FF5F05
+     stripe; buttons use the darker Altgeld orange #C84113 so white text on
+     them stays readable. */
+  --bg: #fbf8f6;
   --panel: #ffffff;
-  --text: #0f172a;
-  --muted: #64748b;
-  --border: #e2e8f0;
-  --accent: #2563eb;
-  --today: #eff6ff;
+  --text: #13294b;
+  --muted: #5a6478;
+  --border: #ecdfd6;
+  --accent: #c84113;
+  --today: #fdeee6;
   --danger: #b91c1c;
   --on-accent: #ffffff;
-  --chip-on-bg: #0f172a;
+  --chip-on-bg: #c84113;
   --chip-on-text: #ffffff;
   --map-tiles: none;
   --hour-height: 48px;
   color-scheme: light;
+  --header-bg: #13294b;
+  --header-text: #ffffff;
+  --header-muted: #ffb48a;
+  --header-line: 4px solid #ff5f05;
 }
 
 /* Dark colors apply when the user picks dark, or when they have not picked
    and their device is set to dark. The two blocks must stay in sync. */
 :root[data-theme="dark"] {
-  --bg: #0b1220;
-  --panel: #111a2e;
-  --text: #e2e8f0;
-  --muted: #94a3b8;
-  --border: #26334d;
-  --accent: #3b82f6;
-  --today: #172554;
+  --bg: #0d1220;
+  --panel: #151d33;
+  --text: #f1ece8;
+  --muted: #b3a79f;
+  --border: #2c3550;
+  --accent: #ff7a33;
+  --today: #2a1d1a;
   --danger: #f87171;
-  --chip-on-bg: #e2e8f0;
-  --chip-on-text: #0f172a;
+  --chip-on-bg: #ff7a33;
+  --chip-on-text: #13294b;
   --map-tiles: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
   color-scheme: dark;
+  --header-bg: #13294b;
+  --header-text: #ffffff;
+  --header-muted: #ffb48a;
+  --header-line: 4px solid #ff5f05;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b1220;
-    --panel: #111a2e;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --border: #26334d;
-    --accent: #3b82f6;
-    --today: #172554;
+    --bg: #0d1220;
+    --panel: #151d33;
+    --text: #f1ece8;
+    --muted: #b3a79f;
+    --border: #2c3550;
+    --accent: #ff7a33;
+    --today: #2a1d1a;
     --danger: #f87171;
-    --chip-on-bg: #e2e8f0;
-    --chip-on-text: #0f172a;
+    --chip-on-bg: #ff7a33;
+    --chip-on-text: #13294b;
     --map-tiles: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
     color-scheme: dark;
+    --header-bg: #13294b;
+    --header-text: #ffffff;
+    --header-muted: #ffb48a;
+    --header-line: 4px solid #ff5f05;
   }
 }
 
@@ -87,8 +102,13 @@ header {
   align-items: center;
   gap: 12px;
   padding: 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  border-bottom: var(--header-line, 1px solid var(--border));
+  background: var(--header-bg, var(--panel));
+  color: var(--header-text, var(--text));
+}
+
+header .subtitle {
+  color: var(--header-muted, var(--muted));
 }
 
 .theme-toggle {
