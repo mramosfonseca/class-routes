@@ -6,6 +6,7 @@ const SPOT_DETAILS_STORAGE_KEY = "class-routes.spot-details";
 const FOLDED_SECTIONS_STORAGE_KEY = "class-routes.folded-sections";
 const WALKS_STORAGE_KEY = "class-routes.walks";
 const RIDES_STORAGE_KEY = "class-routes.rides";
+const WHEELCHAIR_TRIPS_STORAGE_KEY = "class-routes.wheelchair-trips";
 const SAVED_ROUTES_STORAGE_KEY = "class-routes.saved-routes";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
 const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
@@ -87,6 +88,8 @@ let blocks = loadSaved(BLOCKS_STORAGE_KEY, parseBlocks);
 let walks = loadSaved(WALKS_STORAGE_KEY, parseWalks);
 // Rides you timed with Start ride, oldest first, kept apart from walks.
 let rides = loadSaved(RIDES_STORAGE_KEY, parseRides);
+// Trips you timed in wheelchair mode, kept apart from walks and rides (wheelchair.js).
+let wheelchairTrips = loadSaved(WHEELCHAIR_TRIPS_STORAGE_KEY, parseWheelchairTrips);
 // Your saved Best / Backup / Previous best routes per trip (saved-routes.js).
 let savedRoutes = loadSaved(SAVED_ROUTES_STORAGE_KEY, parseSavedRoutes);
 // Saved routes you chose to also show on the map: "key|slot".
@@ -241,10 +244,10 @@ const routeCache = new Map();
 function cachedRoute(from, to, profile = "foot") {
   const key = `${profile}:${from.id}>${to.id}`;
   if (!routeCache.has(key)) {
-    const route = fetchRoute(from, to, profile);
+    const route = profile === "wheelchair" ? fetchWheelchairRoute(from, to) : fetchRoute(from, to, profile);
     routeCache.set(key, route);
     // Straight-line guesses (the service was unreachable) are tried again next time.
-    route.then((leg) => leg.isEstimate && routeCache.delete(key));
+    route.then((leg) => (leg.isEstimate || leg.unreachable) && routeCache.delete(key));
   }
   return routeCache.get(key);
 }
@@ -286,6 +289,26 @@ async function fetchRoute(from, to, profile = "foot") {
       seconds: meters / BIKE_FALLBACK_METERS_PER_SECOND,
       isEstimate: true,
     };
+  }
+}
+
+// A wheelchair route from the Valhalla router (wheelchair.js). Never guessed:
+// returns { noRoute: true } when there is none, with unreachable: true when
+// the router couldn't be reached (so it's tried again next time).
+async function fetchWheelchairRoute(from, to) {
+  try {
+    const response = await fetch(WHEELCHAIR_ROUTE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: wheelchairRouteBody(from, to),
+    });
+    // Valhalla answers 400 when it can't find any accessible path.
+    if (response.status === 400) return { noRoute: true };
+    if (!response.ok) return { noRoute: true, unreachable: true };
+    const route = parseWheelchairRoute(await response.json());
+    return route ? { ...route, isEstimate: false } : { noRoute: true };
+  } catch {
+    return { noRoute: true, unreachable: true };
   }
 }
 
@@ -360,12 +383,37 @@ function saveRide(ride) {
   showPaceNote(bikingSpeed(rides).mph !== speedBefore);
 }
 
-// Says which pace the times use, above the walks: your walking pace, or your
-// bike speed when you get around by bike.
+// Saves a finished wheelchair trip, in its own list so it never changes your
+// walking pace, bike speed or the leaderboard.
+function saveWheelchairTrip(wheelchairTrip) {
+  const speedBefore = wheelchairSpeed(wheelchairTrips).mph;
+  wheelchairTrips = [...wheelchairTrips, wheelchairTrip];
+  saveToStorage(WHEELCHAIR_TRIPS_STORAGE_KEY, wheelchairTrips);
+  showPaceNote(wheelchairSpeed(wheelchairTrips).mph !== speedBefore);
+}
+
+// Each travel mode's saved trips, how to save one, and where they're stored.
+const TRIP_LISTS = {
+  walk: { get: () => walks, set: (list) => (walks = list), key: WALKS_STORAGE_KEY, save: (trip) => saveWalk(trip) },
+  bike: { get: () => rides, set: (list) => (rides = list), key: RIDES_STORAGE_KEY, save: (trip) => saveRide(trip) },
+  wheelchair: {
+    get: () => wheelchairTrips,
+    set: (list) => (wheelchairTrips = list),
+    key: WHEELCHAIR_TRIPS_STORAGE_KEY,
+    save: (trip) => saveWheelchairTrip(trip),
+  },
+};
+
+// Says which pace the times use, above the walks: walking, bike or wheelchair.
 function showPaceNote(paceJustChanged = false) {
-  const byBike = travelMode === "bike";
-  const later = paceJustChanged ? ` ${byBike ? "Bike" : "Walk"} times update when you change the day or reload.` : "";
-  const note = byBike ? describeBikeSpeed(bikingSpeed(rides)) : describePace(walkingPace(walks));
+  const names = { walk: "Walk", bike: "Bike", wheelchair: "Wheelchair" };
+  const later = paceJustChanged ? ` ${names[travelMode]} times update when you change the day or reload.` : "";
+  const note =
+    travelMode === "bike"
+      ? describeBikeSpeed(bikingSpeed(rides))
+      : travelMode === "wheelchair"
+        ? describeWheelchairSpeed(wheelchairSpeed(wheelchairTrips))
+        : describePace(walkingPace(walks));
   document.getElementById("pace-note").textContent = note + later;
 }
 
@@ -402,7 +450,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
   let locationNote = "";
 
   function showIdle() {
-    button.textContent = isFree ? "Start trip" : byBike ? "Start ride" : "Start walk";
+    button.textContent = isFree || mode === "wheelchair" ? "Start trip" : byBike ? "Start ride" : "Start walk";
   }
 
   function showProgress() {
@@ -410,7 +458,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
     const { stoppedSeconds } = finishTrack(track, Date.now());
     const stopped = stoppedSeconds > 0 ? ` · ${formatElapsed(stoppedSeconds)} stopped` : "";
     const reminder = isFree && shouldRemindToStop(track, Date.now()) ? " · Still recording: tap Stop if you're done." : "";
-    readout.textContent = `${byBike ? "Riding" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${stopped}${reminder}${locationNote}`;
+    readout.textContent = `${byBike ? "Riding" : mode === "wheelchair" ? "Going" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${stopped}${reminder}${locationNote}`;
   }
 
   function stopWatchingLocation() {
@@ -433,7 +481,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
     const now = new Date();
     const { meters, stoppedSeconds, stops, path } = finishTrack(track, Date.now());
     const stoppedNote = stoppedSeconds > 0 ? ` Includes ${formatElapsed(stoppedSeconds)} stopped.` : "";
-    const save = byBike ? saveRide : saveWalk;
+    const save = (TRIP_LISTS[mode] ?? TRIP_LISTS.walk).save;
     const places = [...BUILDINGS, ...STUDY_SPOTS, ...DINING_HALLS];
     // Stops are saved by a nearby place's name, never by position.
     const savedStops = stops.map((stop) => ({
@@ -564,7 +612,7 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
       row.addEventListener("click", (event) => {
         const button = event.target.closest("button[data-reason]");
         if (!button) return;
-        labelSavedStop(byBike, date, index, button.dataset.reason);
+        labelSavedStop(mode, date, index, button.dataset.reason);
         row.querySelectorAll("button").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
       });
       box.appendChild(row);
@@ -718,6 +766,38 @@ function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   return item;
 }
 
+// A wheelchair leg as a list item: the accessible route's time (or your pace),
+// when to leave, and a note on what the map data can't promise. With no
+// accessible route, it says so and draws nothing.
+function wheelchairLegItem(from, to, leg) {
+  const item = document.createElement("li");
+  item.style.borderLeftColor = colorFor(to);
+  const title = `<strong>${escapeHtml(classPlace(from))} → ${escapeHtml(classPlace(to))}</strong>`;
+  if (leg.noRoute) {
+    item.innerHTML =
+      title +
+      `<span class="warning">${
+        leg.unreachable
+          ? "Couldn't reach the accessible route service. Check your connection and try again."
+          : "No accessible route found between these. The map may be missing a ramp or step-free path."
+      }</span>`;
+    return item;
+  }
+  const minutes = wheelchairMinutes(leg.seconds, leg.meters, wheelchairSpeed(wheelchairTrips));
+  const { extra, note } = legBuffer();
+  const best = drawSavedRoutes(from, to, "wheelchair");
+  L.polyline(best?.path ?? leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
+    .bindTooltip(`${minutes + extra} min ♿${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
+    .addTo(routeLayer);
+  item.innerHTML =
+    title +
+    `<span>${minutes + extra} min by wheelchair · ${Math.round(leg.meters)} m · accessible route${note}</span>` +
+    legTimingHtml(from, to, minutes + extra);
+  item.appendChild(timeThisLegButton(from, to, "trip"));
+  appendSavedRoutesControls(item, from, to, "wheelchair");
+  return item;
+}
+
 // The Get around by dropdown above the map and the Walk / Bike buttons above
 // the walks and in the "Time between two points" panel. They share one setting.
 function setUpTravelMode() {
@@ -777,26 +857,23 @@ function legBuffer() {
 }
 
 // Saves the reason for a stop into its trip, then updates your usual delays.
-function labelSavedStop(byBike, date, index, reason) {
-  const relabel = (trips) =>
-    trips.map((trip) =>
+function labelSavedStop(mode, date, index, reason) {
+  const list = TRIP_LISTS[mode] ?? TRIP_LISTS.walk;
+  const relabeled = list
+    .get()
+    .map((trip) =>
       trip.date === date && trip.stops?.[index]
         ? { ...trip, stops: trip.stops.map((stop, i) => (i === index ? { ...stop, reason } : stop)) }
         : trip,
     );
-  if (byBike) {
-    rides = relabel(rides);
-    saveToStorage(RIDES_STORAGE_KEY, rides);
-  } else {
-    walks = relabel(walks);
-    saveToStorage(WALKS_STORAGE_KEY, walks);
-  }
+  list.set(relabeled);
+  saveToStorage(list.key, relabeled);
   renderUsualDelays();
 }
 
 // "Your usual delays" in the Record tab, from stops you labeled.
 function renderUsualDelays() {
-  const delays = usualDelays([...walks, ...rides]);
+  const delays = usualDelays([...walks, ...rides, ...wheelchairTrips]);
   document.getElementById("usual-delays").textContent =
     delays.length === 0
       ? "Label the stops after a trip and your usual delays show up here."
@@ -922,7 +999,7 @@ let recordRunning = false;
 let recordPickedLabel = null;
 
 function legLabel(leg) {
-  return `${classPlace(leg.from)} → ${classPlace(leg.to)} (${leg.minutes} min ${leg.mode === "bike" ? "by bike" : "walk"})`;
+  return `${classPlace(leg.from)} → ${classPlace(leg.to)} (${leg.minutes} min ${{ bike: "by bike", wheelchair: "by wheelchair" }[leg.mode] ?? "walk"})`;
 }
 
 // "Time this walk →" in the Walks list: opens the Record tab with that leg picked.
@@ -1055,7 +1132,7 @@ function setUpStartingPoint() {
 const TRIP_COLOR = "#7c3aed";
 // The trip being timed: the two places found for what was typed, and the
 // walking route between them.
-const trip = { from: null, to: null, walk: null, bike: null };
+const trip = { from: null, to: null, walk: null, bike: null, wheelchair: null };
 let tripGeneration = 0;
 // Whether the panel shows the full trip or only its total time. Phones start
 // with only the total, so the panel doesn't cover the whole map.
@@ -1124,12 +1201,27 @@ async function renderTrip() {
 
   trip.walk ??= fetchRoute(trip.from, trip.to, "foot");
   const byBike = travelMode === "bike";
+  const byWheelchair = travelMode === "wheelchair";
   if (byBike) trip.bike ??= fetchRoute(trip.from, trip.to, "bike");
-  const [walk, bike] = await Promise.all([trip.walk, byBike ? trip.bike : null]);
+  if (byWheelchair) trip.wheelchair ??= fetchWheelchairRoute(trip.from, trip.to);
+  const [walk, bike, chair] = await Promise.all([trip.walk, byBike ? trip.bike : null, byWheelchair ? trip.wheelchair : null]);
   if (generation !== tripGeneration) return;
   const walkMinutes = walkMinutesFor(walk.meters);
   const lines = [];
-  if (bike) {
+  if (chair?.unreachable) trip.wheelchair = null; // try again next time
+  if (chair?.noRoute) {
+    lines.push(
+      chair.unreachable
+        ? "<strong>Couldn't reach the accessible route service.</strong> Check your connection and try again."
+        : "<strong>No accessible route found.</strong> The map may be missing a ramp or step-free path between these places.",
+    );
+  } else if (chair) {
+    const chairMinutes = wheelchairMinutes(chair.seconds, chair.meters, wheelchairSpeed(wheelchairTrips));
+    L.polyline(chair.path, { color: TRIP_COLOR, weight: 5, opacity: 0.9 })
+      .bindTooltip(`${chairMinutes} min ♿`, { permanent: true, direction: "center" })
+      .addTo(tripLayer);
+    lines.push(`<strong>${chairMinutes} min by wheelchair</strong> · ${Math.round(chair.meters)} m, accessible route`, `<small>${WHEELCHAIR_DATA_NOTE}</small>`);
+  } else if (bike) {
     const speed = bikingSpeed(rides);
     const bikeTime = bikeTripMinutes(bike.seconds, bike.meters, speed);
     L.polyline(bike.path, { color: TRIP_COLOR, weight: 5, opacity: 0.9 })
@@ -1270,7 +1362,7 @@ function setUpTripControl() {
     fromInput.focus();
   });
   document.getElementById("trip-close").addEventListener("click", () => {
-    Object.assign(trip, { from: null, to: null, walk: null, bike: null });
+    Object.assign(trip, { from: null, to: null, walk: null, bike: null, wheelchair: null });
     form.reset();
     pinned.from = null;
     pinned.to = null;
@@ -1303,7 +1395,7 @@ function setUpTripControl() {
         );
         return;
       }
-      Object.assign(trip, { from, to, walk: null, bike: null });
+      Object.assign(trip, { from, to, walk: null, bike: null, wheelchair: null });
       tripDetailsShown = !PHONE_SCREEN.matches;
       showMessage("");
       renderTrip();
@@ -1358,21 +1450,32 @@ async function renderRoutes() {
     return;
   }
   const byBike = travelMode === "bike";
-  status.textContent = byBike ? "Finding bike routes…" : "Finding walking routes…";
+  const byWheelchair = travelMode === "wheelchair";
+  status.textContent = byBike ? "Finding bike routes…" : byWheelchair ? "Finding accessible routes…" : "Finding walking routes…";
 
   const routesFor = (profile) =>
     Promise.all(stops.slice(1).map((entry, index) => cachedRoute(placeOf(stops[index]), placeOf(entry), profile)));
-  const [legs, bikeLegs] = await Promise.all([
+  const [legs, bikeLegs, wheelchairLegs] = await Promise.all([
     routesFor("foot"),
     byBike ? routesFor("bike") : null,
+    byWheelchair ? routesFor("wheelchair") : null,
   ]);
   if (generation !== routeGeneration) return;
 
   const speed = bikingSpeed(rides);
+  const chairSpeed = wheelchairSpeed(wheelchairTrips);
   legs.forEach((leg, index) => {
     const from = stops[index];
     const to = stops[index + 1];
     const walkMinutes = walkMinutesFor(leg.meters);
+    if (byWheelchair) {
+      const chairLeg = wheelchairLegs[index];
+      if (!chairLeg.noRoute) {
+        recordLegs.push({ from, to, mode: "wheelchair", meters: chairLeg.meters, minutes: wheelchairMinutes(chairLeg.seconds, chairLeg.meters, chairSpeed) });
+      }
+      legList.appendChild(wheelchairLegItem(from, to, chairLeg));
+      return;
+    }
     recordLegs.push(
       byBike
         ? { from, to, mode: "bike", meters: bikeLegs[index].meters, minutes: bikeTripMinutes(bikeLegs[index].seconds, bikeLegs[index].meters, speed) }
@@ -1394,6 +1497,7 @@ async function renderRoutes() {
   const anyEstimates = [...legs, ...(bikeLegs ?? [])].some((leg) => leg.isEstimate);
   const notes = [];
   if (anyEstimates) notes.push("Couldn't reach the routing service, so some routes are straight-line estimates.");
+  if (byWheelchair) notes.push(WHEELCHAIR_DATA_NOTE);
   status.textContent = notes.join(" ");
   // Frame the walks together with the study spots, so both are visible at once.
   const visibleLayers = [...routeLayer.getLayers(), ...spotLayer.getLayers()];

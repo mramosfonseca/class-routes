@@ -8,8 +8,8 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
     />
-    <link rel="stylesheet" href="style.css?v=756c4b2" />
-    <script src="theme.js?v=756c4b2"></script>
+    <link rel="stylesheet" href="style.css?v=2d776b9" />
+    <script src="theme.js?v=2d776b9"></script>
   </head>
   <body>
     <header>
@@ -73,6 +73,7 @@
           <div class="travel-mode spot-filters" role="group" aria-label="Get between classes by">
             <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
             <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
+            <button type="button" class="chip" data-mode="wheelchair" aria-pressed="false">♿ Wheelchair</button>
           </div>
           <div class="start-row">
             <span id="start-text" class="status"></span>
@@ -127,6 +128,7 @@
             <select id="travel-mode-select">
               <option value="walk">🚶 Walk</option>
               <option value="bike">🚲 Bike</option>
+              <option value="wheelchair">♿ Wheelchair</option>
             </select>
           </label>
           <label class="spot-toggle" title="Bike paths and lanes from OpenStreetMap: solid fuchsia lines are paths away from traffic, dashed fuchsia lines are lanes on a street, amber dots are walkways where you must walk your bike">
@@ -210,6 +212,7 @@
                 <div class="travel-mode spot-filters" role="group" aria-label="Get there by">
                   <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
                   <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
+            <button type="button" class="chip" data-mode="wheelchair" aria-pressed="false">♿ Wheelchair</button>
                 </div>
               </div>
               <p id="trip-message" class="status" role="status"></p>
@@ -278,6 +281,7 @@
           <div class="travel-mode spot-filters" role="group" aria-label="Record by">
             <button type="button" class="chip" data-mode="walk" aria-pressed="true">🚶 Walk</button>
             <button type="button" class="chip" data-mode="bike" aria-pressed="false">🚲 Bike</button>
+            <button type="button" class="chip" data-mode="wheelchair" aria-pressed="false">♿ Wheelchair</button>
           </div>
           <label class="extra-time" title="Adds this much time to every walk or ride between classes, for weather, crowds or anything else; leave-by times move earlier">
             <span class="buffer-label">Extra time between classes</span>
@@ -308,26 +312,27 @@
       </dialog>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="buildings.js?v=756c4b2"></script>
-    <script src="walk-timer.js?v=756c4b2"></script>
-    <script src="gps-track.js?v=756c4b2"></script>
-    <script src="record.js?v=756c4b2"></script>
-    <script src="buffers.js?v=756c4b2"></script>
-    <script src="saved-routes.js?v=756c4b2"></script>
-    <script src="study-spots.js?v=756c4b2"></script>
-    <script src="added-spots.js?v=756c4b2"></script>
-    <script src="friends.js?v=756c4b2"></script>
-    <script src="leaderboard.js?v=756c4b2"></script>
-    <script src="custom-blocks.js?v=756c4b2"></script>
-    <script src="dining-halls.js?v=756c4b2"></script>
-    <script src="week-view.js?v=756c4b2"></script>
-    <script src="spot-reports.js?v=756c4b2"></script>
-    <script src="spot-details.js?v=756c4b2"></script>
-    <script src="share-links.js?v=756c4b2"></script>
-    <script src="trip-planner.js?v=756c4b2"></script>
-    <script src="bike-rides.js?v=756c4b2"></script>
-    <script src="bike-paths.js?v=756c4b2"></script>
-    <script src="bike-map.js?v=756c4b2"></script>
-    <script src="app.js?v=756c4b2"></script>
+    <script src="buildings.js?v=2d776b9"></script>
+    <script src="walk-timer.js?v=2d776b9"></script>
+    <script src="gps-track.js?v=2d776b9"></script>
+    <script src="record.js?v=2d776b9"></script>
+    <script src="buffers.js?v=2d776b9"></script>
+    <script src="saved-routes.js?v=2d776b9"></script>
+    <script src="study-spots.js?v=2d776b9"></script>
+    <script src="added-spots.js?v=2d776b9"></script>
+    <script src="friends.js?v=2d776b9"></script>
+    <script src="leaderboard.js?v=2d776b9"></script>
+    <script src="custom-blocks.js?v=2d776b9"></script>
+    <script src="dining-halls.js?v=2d776b9"></script>
+    <script src="week-view.js?v=2d776b9"></script>
+    <script src="spot-reports.js?v=2d776b9"></script>
+    <script src="spot-details.js?v=2d776b9"></script>
+    <script src="share-links.js?v=2d776b9"></script>
+    <script src="trip-planner.js?v=2d776b9"></script>
+    <script src="bike-rides.js?v=2d776b9"></script>
+    <script src="wheelchair.js?v=2d776b9"></script>
+    <script src="bike-paths.js?v=2d776b9"></script>
+    <script src="bike-map.js?v=2d776b9"></script>
+    <script src="app.js?v=2d776b9"></script>
   </body>
 </html>

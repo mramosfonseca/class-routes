@@ -13,9 +13,9 @@ const ADDRESS_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
 const CAMPUS_AREA_BOX = "-88.33,40.16,-88.14,40.05";
 const ADDRESS_SEARCH_GAP_MS = 1100;
 
-// How you get around: "walk" or "bike". Anything else saved (including "bus",
-// which the app used to offer) is treated as walking.
-const TRAVEL_MODES = ["walk", "bike"];
+// How you get around: "walk", "bike" or "wheelchair". Anything else saved
+// (including "bus", which the app used to offer) is treated as walking.
+const TRAVEL_MODES = ["walk", "bike", "wheelchair"];
 function parseTravelMode(json) {
   let mode;
   try {

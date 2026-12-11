@@ -13,26 +13,27 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=756c4b2"></script>
-    <script src="gps-track.js?v=756c4b2"></script>
-    <script src="record.js?v=756c4b2"></script>
-    <script src="buffers.js?v=756c4b2"></script>
-    <script src="saved-routes.js?v=756c4b2"></script>
-    <script src="study-spots.js?v=756c4b2"></script>
-    <script src="added-spots.js?v=756c4b2"></script>
-    <script src="buildings.js?v=756c4b2"></script>
-    <script src="friends.js?v=756c4b2"></script>
-    <script src="leaderboard.js?v=756c4b2"></script>
-    <script src="custom-blocks.js?v=756c4b2"></script>
-    <script src="dining-halls.js?v=756c4b2"></script>
-    <script src="week-view.js?v=756c4b2"></script>
-    <script src="spot-reports.js?v=756c4b2"></script>
-    <script src="spot-details.js?v=756c4b2"></script>
-    <script src="share-links.js?v=756c4b2"></script>
-    <script src="trip-planner.js?v=756c4b2"></script>
-    <script src="bike-rides.js?v=756c4b2"></script>
-    <script src="bike-paths.js?v=756c4b2"></script>
-    <script src="bike-map.js?v=756c4b2"></script>
+    <script src="walk-timer.js?v=2d776b9"></script>
+    <script src="gps-track.js?v=2d776b9"></script>
+    <script src="record.js?v=2d776b9"></script>
+    <script src="buffers.js?v=2d776b9"></script>
+    <script src="saved-routes.js?v=2d776b9"></script>
+    <script src="study-spots.js?v=2d776b9"></script>
+    <script src="added-spots.js?v=2d776b9"></script>
+    <script src="buildings.js?v=2d776b9"></script>
+    <script src="friends.js?v=2d776b9"></script>
+    <script src="leaderboard.js?v=2d776b9"></script>
+    <script src="custom-blocks.js?v=2d776b9"></script>
+    <script src="dining-halls.js?v=2d776b9"></script>
+    <script src="week-view.js?v=2d776b9"></script>
+    <script src="spot-reports.js?v=2d776b9"></script>
+    <script src="spot-details.js?v=2d776b9"></script>
+    <script src="share-links.js?v=2d776b9"></script>
+    <script src="trip-planner.js?v=2d776b9"></script>
+    <script src="bike-rides.js?v=2d776b9"></script>
+    <script src="wheelchair.js?v=2d776b9"></script>
+    <script src="bike-paths.js?v=2d776b9"></script>
+    <script src="bike-map.js?v=2d776b9"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -800,6 +801,36 @@
         // Built-in spots: food means you can get food there, not just that eating is allowed.
         assertEqual(STUDY_SPOTS.find((s) => s.id === "ugl").food, false);
         assertEqual(STUDY_SPOTS.find((s) => s.id === "cafe-paradiso").food, true);
+      });
+
+      test("wheelchair is a travel mode with its own saved routes", () => {
+        assertEqual(parseTravelMode('"wheelchair"'), "wheelchair");
+        assertEqual(savedRouteKey("siebel", "altgeld", "wheelchair"), "wheelchair:siebel>altgeld");
+        const route = { path: [[40.1, -88.2], [40.11, -88.21]], seconds: 300, meters: 400, date: "d" };
+        assertEqual(Object.keys(parseSavedRoutes(JSON.stringify({ "wheelchair:a>b": { best: route } }))).length, 1);
+      });
+
+      test("an accessible route is read from the router, and no route is never guessed", () => {
+        // Google's documented polyline example, encoded at 6 decimal places as Valhalla does.
+        const shape = "_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI";
+        assertEqual(JSON.stringify(decodeValhallaShape(shape)), "[[38.5,-120.2],[40.7,-120.95],[43.252,-126.453]]");
+        const route = parseWheelchairRoute({ trip: { summary: { length: 0.807, time: 740 }, legs: [{ shape }] } });
+        assertEqual(`${Math.round(route.meters)} ${route.seconds} ${route.path.length}`, "807 740 3");
+        assertEqual(parseWheelchairRoute({ error: "No path could be found" }), null);
+        assertEqual(JSON.parse(wheelchairRouteBody({ lat: 40.1, lng: -88.2 }, { lat: 40.2, lng: -88.3 })).costing_options.pedestrian.type, "wheelchair");
+      });
+
+      test("wheelchair times use the route's estimate until 3 trips, then your own pace", () => {
+        const trip = { seconds: 600, meters: 900 }; // about 3.4 mph
+        const early = wheelchairSpeed([trip, trip]);
+        assertEqual(early.isYours, false);
+        assertEqual(wheelchairMinutes(740, 807, early), 12);
+        assertEqual(describeWheelchairSpeed(early).includes("Time 1 more trip"), true);
+        const yours = wheelchairSpeed([trip, trip, trip]);
+        assertEqual(yours.isYours, true);
+        assertEqual(wheelchairMinutes(740, 900, yours), 10);
+        // Wheelchair trips never change walking pace: they live in their own list.
+        assertEqual(walkingPace([]).isYours, false);
       });
 
       test("bike path points unpack from first point plus changes", () => {

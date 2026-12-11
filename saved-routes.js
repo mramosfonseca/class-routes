@@ -12,7 +12,7 @@ const SAVED_ROUTE_SLOTS = ["best", "backup", "previous"];
 const SAVED_ROUTE_SIMPLIFY_METERS = 2;
 
 function savedRouteKey(fromId, toId, mode) {
-  return `${mode === "bike" ? "bike" : "walk"}:${fromId}>${toId}`;
+  return `${mode === "bike" || mode === "wheelchair" ? mode : "walk"}:${fromId}>${toId}`;
 }
 
 function isValidSavedRoute(route) {
@@ -37,7 +37,7 @@ function parseSavedRoutes(json) {
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
   const result = {};
   for (const [key, slots] of Object.entries(saved)) {
-    if (!/^(walk|bike):/.test(key) || !slots || typeof slots !== "object") continue;
+    if (!/^(walk|bike|wheelchair):/.test(key) || !slots || typeof slots !== "object") continue;
     const kept = {};
     for (const slot of SAVED_ROUTE_SLOTS) {
       if (isValidSavedRoute(slots[slot])) kept[slot] = slots[slot];
