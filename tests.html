@@ -13,27 +13,27 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=6de0d74"></script>
-    <script src="gps-track.js?v=6de0d74"></script>
-    <script src="record.js?v=6de0d74"></script>
-    <script src="buffers.js?v=6de0d74"></script>
-    <script src="saved-routes.js?v=6de0d74"></script>
-    <script src="study-spots.js?v=6de0d74"></script>
-    <script src="added-spots.js?v=6de0d74"></script>
-    <script src="buildings.js?v=6de0d74"></script>
-    <script src="friends.js?v=6de0d74"></script>
-    <script src="leaderboard.js?v=6de0d74"></script>
-    <script src="custom-blocks.js?v=6de0d74"></script>
-    <script src="dining-halls.js?v=6de0d74"></script>
-    <script src="week-view.js?v=6de0d74"></script>
-    <script src="spot-reports.js?v=6de0d74"></script>
-    <script src="spot-details.js?v=6de0d74"></script>
-    <script src="share-links.js?v=6de0d74"></script>
-    <script src="trip-planner.js?v=6de0d74"></script>
-    <script src="bike-rides.js?v=6de0d74"></script>
-    <script src="wheelchair.js?v=6de0d74"></script>
-    <script src="bike-paths.js?v=6de0d74"></script>
-    <script src="bike-map.js?v=6de0d74"></script>
+    <script src="walk-timer.js?v=80c11b1"></script>
+    <script src="gps-track.js?v=80c11b1"></script>
+    <script src="record.js?v=80c11b1"></script>
+    <script src="buffers.js?v=80c11b1"></script>
+    <script src="saved-routes.js?v=80c11b1"></script>
+    <script src="study-spots.js?v=80c11b1"></script>
+    <script src="added-spots.js?v=80c11b1"></script>
+    <script src="buildings.js?v=80c11b1"></script>
+    <script src="friends.js?v=80c11b1"></script>
+    <script src="leaderboard.js?v=80c11b1"></script>
+    <script src="custom-blocks.js?v=80c11b1"></script>
+    <script src="dining-halls.js?v=80c11b1"></script>
+    <script src="week-view.js?v=80c11b1"></script>
+    <script src="spot-reports.js?v=80c11b1"></script>
+    <script src="spot-details.js?v=80c11b1"></script>
+    <script src="share-links.js?v=80c11b1"></script>
+    <script src="trip-planner.js?v=80c11b1"></script>
+    <script src="bike-rides.js?v=80c11b1"></script>
+    <script src="wheelchair.js?v=80c11b1"></script>
+    <script src="bike-paths.js?v=80c11b1"></script>
+    <script src="bike-map.js?v=80c11b1"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -850,6 +850,17 @@
         assertEqual(schedulePreviewLines(mine, true, () => "Foellinger", when)[0], "CS 124 · Mon");
       });
 
+      test("the app can be installed: its manifest names it, starts at the app and has icons", async () => {
+        const manifest = await (await fetch("manifest.webmanifest")).json();
+        assertEqual(manifest.name, "Class Routes");
+        assertEqual(`${manifest.start_url} ${manifest.display}`, "./ standalone");
+        const sizes = manifest.icons.map((icon) => icon.sizes);
+        assertEqual(sizes.includes("192x192") && sizes.includes("512x512"), true);
+        for (const icon of manifest.icons) assertEqual((await fetch(icon.src)).ok, true);
+        const worker = await (await fetch("service-worker.js")).text();
+        assertEqual(worker.includes('const CACHE_VERSION = "dev";'), true); // what publish-site.sh replaces
+      });
+
       test("bike path points unpack from first point plus changes", () => {
         // 40.10000,-88.22000, then 0.00010 north, then 0.00020 east.
         const points = unpackBikePoints([4010000, -8822000, 10, 0, 0, 20]);
@@ -1002,23 +1013,26 @@
         assertEqual(parseTravelMode("not json"), "walk");
       });
 
-      const results = document.getElementById("results");
-      let failures = 0;
-      for (const { name, body } of tests) {
-        const item = document.createElement("li");
-        try {
-          body();
-          item.className = "pass";
-          item.textContent = `PASS ${name}`;
-        } catch (error) {
-          failures++;
-          item.className = "fail";
-          item.textContent = `FAIL ${name}: ${error.message}`;
+      // Runs every test in order, waiting for ones that load files (async tests).
+      (async () => {
+        const results = document.getElementById("results");
+        let failures = 0;
+        for (const { name, body } of tests) {
+          const item = document.createElement("li");
+          try {
+            await body();
+            item.className = "pass";
+            item.textContent = `PASS ${name}`;
+          } catch (error) {
+            failures++;
+            item.className = "fail";
+            item.textContent = `FAIL ${name}: ${error.message}`;
+          }
+          results.appendChild(item);
         }
-        results.appendChild(item);
-      }
-      document.getElementById("summary").textContent =
-        failures === 0 ? `All ${tests.length} tests passed.` : `${failures} of ${tests.length} tests failed.`;
+        document.getElementById("summary").textContent =
+          failures === 0 ? `All ${tests.length} tests passed.` : `${failures} of ${tests.length} tests failed.`;
+      })();
     </script>
   </body>
 </html>

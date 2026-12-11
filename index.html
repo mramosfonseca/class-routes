@@ -9,9 +9,13 @@
          routes that way. Adding a new outside service means adding it here. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://routing.openstreetmap.de https://valhalla1.openstreetmap.de https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://routing.openstreetmap.de https://valhalla1.openstreetmap.de https://nominatim.openstreetmap.org; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <title>Class Routes</title>
+    <!-- Installing to the home screen (Idea D): name, colors and icons. -->
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="theme-color" content="#2563eb" />
     <!-- integrity: the browser refuses Leaflet if the CDN's copy was ever changed. -->
     <link
       rel="stylesheet"
@@ -19,8 +23,8 @@
       integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="style.css?v=6de0d74" />
-    <script src="theme.js?v=6de0d74"></script>
+    <link rel="stylesheet" href="style.css?v=80c11b1" />
+    <script src="theme.js?v=80c11b1"></script>
   </head>
   <body>
     <header>
@@ -120,6 +124,9 @@
       </section>
 
       <section class="views">
+        <p id="offline-note" class="offline-note" role="status" hidden>
+          You're offline. Your classes, saved walks and recording still work; new routes and address searches need a connection.
+        </p>
         <div id="day-tabs" class="day-tabs day-bar" role="tablist" aria-label="Day"></div>
         <div class="view-tabs" role="tablist" aria-label="View">
           <button id="map-tab" class="view-tab" role="tab" aria-selected="true">Map</button>
@@ -345,27 +352,27 @@
       integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
       crossorigin="anonymous"
     ></script>
-    <script src="buildings.js?v=6de0d74"></script>
-    <script src="walk-timer.js?v=6de0d74"></script>
-    <script src="gps-track.js?v=6de0d74"></script>
-    <script src="record.js?v=6de0d74"></script>
-    <script src="buffers.js?v=6de0d74"></script>
-    <script src="saved-routes.js?v=6de0d74"></script>
-    <script src="study-spots.js?v=6de0d74"></script>
-    <script src="added-spots.js?v=6de0d74"></script>
-    <script src="friends.js?v=6de0d74"></script>
-    <script src="leaderboard.js?v=6de0d74"></script>
-    <script src="custom-blocks.js?v=6de0d74"></script>
-    <script src="dining-halls.js?v=6de0d74"></script>
-    <script src="week-view.js?v=6de0d74"></script>
-    <script src="spot-reports.js?v=6de0d74"></script>
-    <script src="spot-details.js?v=6de0d74"></script>
-    <script src="share-links.js?v=6de0d74"></script>
-    <script src="trip-planner.js?v=6de0d74"></script>
-    <script src="bike-rides.js?v=6de0d74"></script>
-    <script src="wheelchair.js?v=6de0d74"></script>
-    <script src="bike-paths.js?v=6de0d74"></script>
-    <script src="bike-map.js?v=6de0d74"></script>
-    <script src="app.js?v=6de0d74"></script>
+    <script src="buildings.js?v=80c11b1"></script>
+    <script src="walk-timer.js?v=80c11b1"></script>
+    <script src="gps-track.js?v=80c11b1"></script>
+    <script src="record.js?v=80c11b1"></script>
+    <script src="buffers.js?v=80c11b1"></script>
+    <script src="saved-routes.js?v=80c11b1"></script>
+    <script src="study-spots.js?v=80c11b1"></script>
+    <script src="added-spots.js?v=80c11b1"></script>
+    <script src="friends.js?v=80c11b1"></script>
+    <script src="leaderboard.js?v=80c11b1"></script>
+    <script src="custom-blocks.js?v=80c11b1"></script>
+    <script src="dining-halls.js?v=80c11b1"></script>
+    <script src="week-view.js?v=80c11b1"></script>
+    <script src="spot-reports.js?v=80c11b1"></script>
+    <script src="spot-details.js?v=80c11b1"></script>
+    <script src="share-links.js?v=80c11b1"></script>
+    <script src="trip-planner.js?v=80c11b1"></script>
+    <script src="bike-rides.js?v=80c11b1"></script>
+    <script src="wheelchair.js?v=80c11b1"></script>
+    <script src="bike-paths.js?v=80c11b1"></script>
+    <script src="bike-map.js?v=80c11b1"></script>
+    <script src="app.js?v=80c11b1"></script>
   </body>
 </html>

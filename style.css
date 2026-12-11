@@ -1042,6 +1042,19 @@ button.close-x {
   margin-top: 4px;
 }
 
+/* Shown while offline, above the tabs. */
+.offline-note {
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--today);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.offline-note[hidden] {
+  display: none;
+}
+
 /* The Record tab's Privacy section. */
 .privacy-list {
   margin: 4px 0 8px;

@@ -52,6 +52,9 @@ const map = L.map("map", {
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors",
+  // Ask for tiles with CORS so the offline helper can store them properly
+  // (opaque responses would count as huge in the browser's storage limit).
+  crossOrigin: true,
 }).addTo(map);
 // Bike paths get their own pane (drawing level) under the usual one, so walking
 // routes and study spots always stay on top of them, even though the lines are
@@ -974,7 +977,7 @@ function appendSavedRoutesControls(item, from, to, mode) {
 
 // Deletes everything this app saved on this device, after asking, then reloads.
 function setUpDeleteAllData() {
-  document.getElementById("delete-all-data").addEventListener("click", () => {
+  document.getElementById("delete-all-data").addEventListener("click", async () => {
     let keys;
     try {
       keys = appStorageKeys(Object.keys(localStorage));
@@ -988,9 +991,14 @@ function setUpDeleteAllData() {
     }
     const message =
       "Delete everything Class Routes saved on this device: your classes, blocks, starting point, timed walks and rides, " +
-      "saved routes, study spots you added, reports and settings? This can't be undone.";
+      "saved routes, study spots you added, reports, settings and the offline copy? This can't be undone.";
     if (!confirm(message)) return;
     for (const key of keys) localStorage.removeItem(key);
+    // The offline copy too: cached route requests include your starting point.
+    if ("caches" in window) {
+      const names = await caches.keys();
+      await Promise.all(names.filter((name) => name.startsWith("class-routes-")).map((name) => caches.delete(name)));
+    }
     location.reload();
   });
 }
@@ -2945,3 +2953,22 @@ handleShareLink();
 // Opening a share link in a tab that already has the app open only changes the
 // "#…" part of the address, which doesn't reload the page.
 window.addEventListener("hashchange", handleShareLink);
+
+// ---- Offline (Idea D, see service-worker.js) ----
+
+// The offline helper is skipped on localhost (add ?sw=1 to test it there), so
+// editing the app never shows old cached files.
+const DEV_HOSTS = ["localhost", "127.0.0.1"];
+if ("serviceWorker" in navigator && (!DEV_HOSTS.includes(location.hostname) || new URLSearchParams(location.search).has("sw"))) {
+  navigator.serviceWorker.register("service-worker.js").catch(() => {
+    // Offline use just won't be available; everything else works the same.
+  });
+}
+
+// Says when you're offline and what still works.
+function showOfflineNote() {
+  document.getElementById("offline-note").hidden = navigator.onLine;
+}
+window.addEventListener("online", showOfflineNote);
+window.addEventListener("offline", showOfflineNote);
+showOfflineNote();
