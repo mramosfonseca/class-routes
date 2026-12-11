@@ -13,29 +13,29 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=8570e37"></script>
-    <script src="gps-track.js?v=8570e37"></script>
-    <script src="record.js?v=8570e37"></script>
-    <script src="buffers.js?v=8570e37"></script>
-    <script src="saved-routes.js?v=8570e37"></script>
-    <script src="study-spots.js?v=8570e37"></script>
-    <script src="added-spots.js?v=8570e37"></script>
-    <script src="buildings.js?v=8570e37"></script>
-    <script src="friends.js?v=8570e37"></script>
-    <script src="leaderboard.js?v=8570e37"></script>
-    <script src="custom-blocks.js?v=8570e37"></script>
-    <script src="dining-halls.js?v=8570e37"></script>
-    <script src="week-view.js?v=8570e37"></script>
-    <script src="spot-reports.js?v=8570e37"></script>
-    <script src="spot-details.js?v=8570e37"></script>
-    <script src="spot-ratings.js?v=8570e37"></script>
-    <script src="share-links.js?v=8570e37"></script>
-    <script src="route-sharing.js?v=8570e37"></script>
-    <script src="trip-planner.js?v=8570e37"></script>
-    <script src="bike-rides.js?v=8570e37"></script>
-    <script src="wheelchair.js?v=8570e37"></script>
-    <script src="bike-paths.js?v=8570e37"></script>
-    <script src="bike-map.js?v=8570e37"></script>
+    <script src="walk-timer.js?v=1df7dfe"></script>
+    <script src="gps-track.js?v=1df7dfe"></script>
+    <script src="record.js?v=1df7dfe"></script>
+    <script src="buffers.js?v=1df7dfe"></script>
+    <script src="saved-routes.js?v=1df7dfe"></script>
+    <script src="study-spots.js?v=1df7dfe"></script>
+    <script src="added-spots.js?v=1df7dfe"></script>
+    <script src="buildings.js?v=1df7dfe"></script>
+    <script src="friends.js?v=1df7dfe"></script>
+    <script src="leaderboard.js?v=1df7dfe"></script>
+    <script src="custom-blocks.js?v=1df7dfe"></script>
+    <script src="dining-halls.js?v=1df7dfe"></script>
+    <script src="week-view.js?v=1df7dfe"></script>
+    <script src="spot-reports.js?v=1df7dfe"></script>
+    <script src="spot-details.js?v=1df7dfe"></script>
+    <script src="spot-ratings.js?v=1df7dfe"></script>
+    <script src="share-links.js?v=1df7dfe"></script>
+    <script src="route-sharing.js?v=1df7dfe"></script>
+    <script src="trip-planner.js?v=1df7dfe"></script>
+    <script src="bike-rides.js?v=1df7dfe"></script>
+    <script src="wheelchair.js?v=1df7dfe"></script>
+    <script src="bike-paths.js?v=1df7dfe"></script>
+    <script src="bike-map.js?v=1df7dfe"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -885,7 +885,7 @@
 
       test("one trip's routes travel in a link, never for a home trip, and import once", () => {
         const route = { path: [[40.1138, -88.2249], [40.1093, -88.2283]], seconds: 400, meters: 500, date: 1000 };
-        const shared = decodeRoutesShare(encodeRoutesShare("walk:siebel>altgeld", [route, route, route, route]));
+        const shared = decodeRoutesShare(encodeRoutesShare("walk:siebel>altgeld", [route, route, route, route]))[0];
         assertEqual(`${shared.key} ${shared.routes.length}`, "walk:siebel>altgeld 3"); // at most 3
         assertEqual(JSON.stringify(shared.routes[0].path), JSON.stringify(route.path));
         assertEqual(decodeRoutesShare(encodeRoutesShare("walk:start>altgeld", [route])), null); // home trips never
@@ -895,6 +895,18 @@
         added = addSharedRoutes(added.sharedRoutes, shared.key, shared.routes.slice(0, 1), 6);
         assertEqual(added.added, 0); // the same link again
         assertEqual(parseSharedRoutes(JSON.stringify(added.sharedRoutes)).length, 1);
+      });
+
+      test("asking for routes sends only trip names, and the reply holds only common trips, 3 routes at most", () => {
+        const asked = decodeTripList(encodeTripList(["walk:siebel>altgeld", "walk:start>siebel", "bike:ece>grainger"]));
+        assertEqual(asked.join(","), "walk:siebel>altgeld,bike:ece>grainger"); // home trips never asked
+        const route = { path: [[40.1, -88.2], [40.11, -88.21]], seconds: 300, meters: 400, date: 1 };
+        const mine = { "walk:siebel>altgeld": { best: route }, "walk:ece>loomis": { best: route } };
+        assertEqual(commonTrips(mine, asked).join(","), "walk:siebel>altgeld");
+        const many = [1, 2, 3, 4].map((n) => ({ key: `walk:a${n}>b${n}`, routes: [route] }));
+        const reply = decodeRoutesShare(encodeRoutesForTrips(many));
+        assertEqual(reply.reduce((sum, trip) => sum + trip.routes.length, 0), 3);
+        assertEqual(decodeTripList("#trips=broken"), null);
       });
 
       test("bike path points unpack from first point plus changes", () => {

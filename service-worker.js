@@ -10,7 +10,7 @@
 // Your saved classes and trips are separate (browser storage), not in here.
 
 // Replaced with the commit by publish-site.sh, so each publish is a new version.
-const CACHE_VERSION = "8570e37";
+const CACHE_VERSION = "1df7dfe";
 const APP_CACHE = `class-routes-app-${CACHE_VERSION}`;
 const TILE_CACHE = "class-routes-tiles";
 const DATA_CACHE = "class-routes-data";

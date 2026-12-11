@@ -2919,32 +2919,83 @@ function handleShareLink() {
     offerSharedRoutes();
     return;
   }
+  if (location.hash.startsWith(`#${TRIPS_LINK_PREFIX}`)) {
+    offerTripsRequest();
+    return;
+  }
   offerSharedSpots();
 }
 
 // A routes link: shows what's coming and imports only when you tap Import.
 // Shared routes never replace your own.
+// "walk: Siebel Center for CS → Altgeld Hall", for a trip's key.
+function tripName(key) {
+  const [mode, pair] = key.split(":");
+  const place = (id) => findBuilding(id)?.name ?? id;
+  const [fromId, toId] = pair.split(">");
+  return `${mode}: ${place(fromId)} → ${place(toId)}`;
+}
+
+// A routes link: shows what's coming and imports only when you tap Import.
+// Shared routes never replace your own.
 function offerSharedRoutes() {
-  const shared = decodeRoutesShare(location.hash);
-  if (!shared) {
+  const trips = decodeRoutesShare(location.hash);
+  if (!trips) {
     clearShareFromAddress();
     showShareMessage("That routes link didn't have any routes we could read.", true);
     return;
   }
-  const [mode, pair] = shared.key.split(":");
-  const [fromId, toId] = pair.split(">");
-  const place = (id) => findBuilding(id)?.name ?? id;
-  const count = shared.routes.length;
+  const count = trips.reduce((sum, trip) => sum + trip.routes.length, 0);
   const text =
-    `Someone shared ${count} ${mode} route${count === 1 ? "" : "s"} for ${place(fromId)} → ${place(toId)}. ` +
-    "Import adds them as shared routes on that trip; your own routes aren't changed.";
+    `Someone shared ${count} route${count === 1 ? "" : "s"} for ${namesInList(trips.map((trip) => tripName(trip.key)))}. ` +
+    "Import adds them as shared routes on those trips; your own routes aren't changed.";
   showLinkBanner(text, "Import", () => {
-    const result = addSharedRoutes(sharedRoutes, shared.key, shared.routes);
-    sharedRoutes = result.sharedRoutes;
+    let added = 0;
+    for (const trip of trips) {
+      const result = addSharedRoutes(sharedRoutes, trip.key, trip.routes);
+      sharedRoutes = result.sharedRoutes;
+      added += result.added;
+    }
     saveToStorage(SHARED_ROUTES_STORAGE_KEY, sharedRoutes);
     renderRoutes();
-    showShareMessage(result.added ? `Imported ${result.added} shared route${result.added === 1 ? "" : "s"}; see the trip's Saved routes.` : "Nothing new: you already have these routes.");
+    showShareMessage(added ? `Imported ${added} shared route${added === 1 ? "" : "s"}; see the trips' Saved routes.` : "Nothing new: you already have these routes.");
   });
+}
+
+// A friend asked for routes: offer a QR code with your Best route for the
+// first trips you both have (up to 3). Nothing is sent unless you choose to.
+function offerTripsRequest() {
+  const asked = decodeTripList(location.hash);
+  if (!asked) {
+    clearShareFromAddress();
+    showShareMessage("That request didn't have any trips we could read.", true);
+    return;
+  }
+  const common = commonTrips(savedRoutes, asked).slice(0, MAX_ROUTES_PER_SHARE);
+  if (common.length === 0) {
+    clearShareFromAddress();
+    showShareMessage(`A friend asked about ${asked.length} trip${asked.length === 1 ? "" : "s"}, but you don't have saved routes for any of them.`);
+    return;
+  }
+  const text = `A friend asked for routes. You have a Best route for ${namesInList(common.map(tripName))}. Show a QR code with ${common.length === 1 ? "it" : "them"}?`;
+  showLinkBanner(text, "Show QR code", () =>
+    showQrCode({
+      hash: encodeRoutesForTrips(common.map((key) => ({ key, routes: [savedRoutes[key].best] }))),
+      title: "Routes for your friend",
+      what: `${common.length} route${common.length === 1 ? "" : "s"}`,
+    }),
+  );
+}
+
+// Asks a friend for routes: a QR code listing today's trips (no paths, no
+// trips to or from your starting point).
+function askForRoutes() {
+  const keys = recordLegs.map((leg) => legRouteKey(leg.from, leg.to, leg.mode)).filter(isShareableTrip);
+  if (keys.length === 0) {
+    document.getElementById("route-status").textContent = "No trips between classes today to ask about.";
+    return;
+  }
+  showQrCode({ hash: encodeTripList(keys), title: "Ask a friend for routes", what: `${new Set(keys).size} of today's trips (names only)` });
 }
 
 // If the page was opened from a share link, offers to import it.
@@ -3054,6 +3105,7 @@ setUpSavedRoutes();
 setUpDeleteAllData();
 setUpQrCodes();
 setUpRatings();
+document.getElementById("ask-routes").addEventListener("click", askForRoutes);
 // Turning a phone sideways (or resizing a window) can switch between the phone
 // and wide layouts, which changes how many days the Week view shows. The List
 // tab doesn't exist on wide screens (the panel is always beside the map), so
