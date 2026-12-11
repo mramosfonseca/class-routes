@@ -641,6 +641,17 @@ button.remove {
   height: 18px;
 }
 
+/* The legend's emergency phone dot, matching the map. */
+.phone-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #1d4ed8;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
 /* Bike mode's legend items: a short sample of each line style. */
 .bike-line {
   display: inline-block;

@@ -65,6 +65,10 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 // drawn later, when the switch is turned on. Leaflet's usual pane is at 400.
 map.createPane("bike-paths").style.zIndex = 350;
 const bikePathLayer = L.layerGroup().addTo(map);
+// Emergency (blue-light) phones: always shown, above bike paths and below
+// spots and walks (Leaflet's usual pane is at 400).
+map.createPane("phones").style.zIndex = 380;
+const phoneLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 // The "Time between two points" trip, kept apart so redrawing class walks doesn't erase it.
 const tripLayer = L.layerGroup().addTo(map);
@@ -863,6 +867,18 @@ function renderBikePaths() {
 function setUpBikePaths() {
   map.on("zoomend", renderBikePaths);
   renderBikePaths();
+}
+
+// ---- Emergency phones (see emergency-phones.js) ----
+
+// Small blue dots for campus emergency phones; a tap says what they are.
+function drawEmergencyPhones() {
+  for (const [lat, lng] of EMERGENCY_PHONES) {
+    L.circleMarker([lat, lng], { pane: "phones", radius: 5, color: "#ffffff", weight: 2, fillColor: "#1d4ed8", fillOpacity: 1 })
+      .bindTooltip("Emergency phone")
+      .bindPopup("<strong>Emergency phone</strong><br>Press the button to reach police.<br><small>Location from OpenStreetMap, which may not show every phone.</small>")
+      .addTo(phoneLayer);
+  }
 }
 
 // ---- Travel buffers (see buffers.js) ----
@@ -2652,6 +2668,9 @@ function setUpSpotControls() {
   const diningItem = document.createElement("li");
   diningItem.innerHTML = `<span class="dining-legend">${DINING_ICON_SVG}</span>Dining hall`;
   legend.appendChild(diningItem);
+  const phoneItem = document.createElement("li");
+  phoneItem.innerHTML = `<span class="phone-dot" aria-hidden="true"></span>Emergency phone`;
+  legend.appendChild(phoneItem);
   // Bike mode only: what the bike path lines mean (see renderBikePaths).
   const bikeItems = [
     ["bike-line", "Bike path"],
@@ -3203,6 +3222,7 @@ document.getElementById("share-spots").addEventListener("click", shareMySpots);
 setUpTravelMode();
 setUpTravelBuffer();
 setUpBikePaths();
+drawEmergencyPhones();
 setUpTripControl();
 setUpStartingPoint();
 setUpRecordView();
