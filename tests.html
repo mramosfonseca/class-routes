@@ -13,27 +13,27 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=2d776b9"></script>
-    <script src="gps-track.js?v=2d776b9"></script>
-    <script src="record.js?v=2d776b9"></script>
-    <script src="buffers.js?v=2d776b9"></script>
-    <script src="saved-routes.js?v=2d776b9"></script>
-    <script src="study-spots.js?v=2d776b9"></script>
-    <script src="added-spots.js?v=2d776b9"></script>
-    <script src="buildings.js?v=2d776b9"></script>
-    <script src="friends.js?v=2d776b9"></script>
-    <script src="leaderboard.js?v=2d776b9"></script>
-    <script src="custom-blocks.js?v=2d776b9"></script>
-    <script src="dining-halls.js?v=2d776b9"></script>
-    <script src="week-view.js?v=2d776b9"></script>
-    <script src="spot-reports.js?v=2d776b9"></script>
-    <script src="spot-details.js?v=2d776b9"></script>
-    <script src="share-links.js?v=2d776b9"></script>
-    <script src="trip-planner.js?v=2d776b9"></script>
-    <script src="bike-rides.js?v=2d776b9"></script>
-    <script src="wheelchair.js?v=2d776b9"></script>
-    <script src="bike-paths.js?v=2d776b9"></script>
-    <script src="bike-map.js?v=2d776b9"></script>
+    <script src="walk-timer.js?v=6de0d74"></script>
+    <script src="gps-track.js?v=6de0d74"></script>
+    <script src="record.js?v=6de0d74"></script>
+    <script src="buffers.js?v=6de0d74"></script>
+    <script src="saved-routes.js?v=6de0d74"></script>
+    <script src="study-spots.js?v=6de0d74"></script>
+    <script src="added-spots.js?v=6de0d74"></script>
+    <script src="buildings.js?v=6de0d74"></script>
+    <script src="friends.js?v=6de0d74"></script>
+    <script src="leaderboard.js?v=6de0d74"></script>
+    <script src="custom-blocks.js?v=6de0d74"></script>
+    <script src="dining-halls.js?v=6de0d74"></script>
+    <script src="week-view.js?v=6de0d74"></script>
+    <script src="spot-reports.js?v=6de0d74"></script>
+    <script src="spot-details.js?v=6de0d74"></script>
+    <script src="share-links.js?v=6de0d74"></script>
+    <script src="trip-planner.js?v=6de0d74"></script>
+    <script src="bike-rides.js?v=6de0d74"></script>
+    <script src="wheelchair.js?v=6de0d74"></script>
+    <script src="bike-paths.js?v=6de0d74"></script>
+    <script src="bike-map.js?v=6de0d74"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -831,6 +831,23 @@
         assertEqual(wheelchairMinutes(740, 900, yours), 10);
         // Wheelchair trips never change walking pace: they live in their own list.
         assertEqual(walkingPace([]).isYours, false);
+      });
+
+      test("delete all my data finds every key this app saves, and nothing else", () => {
+        const keys = ["class-routes.walks", "class-routes.saved-routes", "class-routes.groups", "other-site.token", "theme"];
+        assertEqual(appStorageKeys(keys).join(","), "class-routes.walks,class-routes.saved-routes,class-routes.groups");
+      });
+
+      test("a times-only schedule link leaves out buildings and rooms, and still opens", () => {
+        const mine = { name: "Miguel", classes: [{ course: "CS 124", buildingId: "foellinger", room: "", days: [1, 3, 5], time: "10:00", lengthMinutes: 50 }], blocks: [] };
+        const known = (id) => id === "foellinger";
+        const hash = encodeSchedule(mine, 1000, { timesOnly: true });
+        const back = decodeSchedule(hash, known, 2000);
+        assertEqual(`${back.classes[0].course} ${back.classes[0].buildingId}`, "CS 124 null");
+        assertEqual(fromBase64Url(hash.slice("#schedule=".length)).includes("foellinger"), false); // not in the link at all
+        const when = () => "Mon";
+        assertEqual(schedulePreviewLines(mine, false, () => "Foellinger", when)[0], "CS 124 · Mon · Foellinger");
+        assertEqual(schedulePreviewLines(mine, true, () => "Foellinger", when)[0], "CS 124 · Mon");
       });
 
       test("bike path points unpack from first point plus changes", () => {

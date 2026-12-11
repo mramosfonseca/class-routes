@@ -3,13 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Content Security Policy: the page may only run its own scripts and
+         Leaflet's, and only contact the map services it uses (listed in the
+         README). Styles allow inline style="" because the app colors spots and
+         routes that way. Adding a new outside service means adding it here. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.tile.openstreetmap.org https://cdnjs.cloudflare.com; connect-src 'self' https://routing.openstreetmap.de https://valhalla1.openstreetmap.de https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <title>Class Routes</title>
+    <!-- integrity: the browser refuses Leaflet if the CDN's copy was ever changed. -->
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
+      integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb"
+      crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="style.css?v=2d776b9" />
-    <script src="theme.js?v=2d776b9"></script>
+    <link rel="stylesheet" href="style.css?v=6de0d74" />
+    <script src="theme.js?v=6de0d74"></script>
   </head>
   <body>
     <header>
@@ -261,6 +272,12 @@
               Your first name (shown with your schedule)
               <input id="schedule-share-name" type="text" maxlength="30" placeholder="Miguel" autocomplete="given-name" />
             </label>
+            <label class="spot-toggle">
+              <input id="schedule-times-only" type="checkbox" />
+              Times only (leave out buildings and rooms)
+            </label>
+            <p class="status">The link will include:</p>
+            <ul id="schedule-preview" class="privacy-list status"></ul>
             <div class="form-row">
               <button type="submit">Share my schedule</button>
             </div>
@@ -292,6 +309,7 @@
           <label class="record-pick" for="record-leg">Trip</label>
           <select id="record-leg"></select>
           <p id="record-note" class="status"></p>
+          <p class="status">📍 Location is used only from Start until you stop, and your path is kept only if you save it.</p>
           <div id="record-timer"></div>
           <p id="usual-delays" class="status"></p>
           <p class="status">Saved routes stay on this device and are never in share links.</p>
@@ -301,6 +319,17 @@
           <p id="leaderboard-note" class="status"></p>
           <p class="status">Fastest walker: ranked by average walking speed from class to class.</p>
           <ol id="leaderboard-list" class="leaderboard-list"></ol>
+          <h2>Privacy</h2>
+          <p class="status">Everything you save stays in this browser on this device; there's no account and no server of mine. Outside services see only:</p>
+          <ul class="privacy-list status">
+            <li><strong>Map tiles</strong> (OpenStreetMap): the part of the map you're looking at.</li>
+            <li><strong>Routes</strong> (routing.openstreetmap.de, and Valhalla for wheelchair routes): the start and end of each route, including your starting point.</li>
+            <li><strong>Address search</strong> (Nominatim): what you type in Time between two points.</li>
+            <li><strong>Leaflet</strong> (the map library, from cdnjs): that the page was opened.</li>
+          </ul>
+          <p class="status">Share links include only what you choose to share. Your location is used only while recording.</p>
+          <button id="delete-all-data" type="button" class="danger">Delete all my data</button>
+          <p id="delete-data-note" class="status" role="status"></p>
         </div>
       </section>
       <dialog id="class-details" class="class-details" aria-labelledby="class-details-title">
@@ -311,28 +340,32 @@
         </form>
       </dialog>
     </main>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="buildings.js?v=2d776b9"></script>
-    <script src="walk-timer.js?v=2d776b9"></script>
-    <script src="gps-track.js?v=2d776b9"></script>
-    <script src="record.js?v=2d776b9"></script>
-    <script src="buffers.js?v=2d776b9"></script>
-    <script src="saved-routes.js?v=2d776b9"></script>
-    <script src="study-spots.js?v=2d776b9"></script>
-    <script src="added-spots.js?v=2d776b9"></script>
-    <script src="friends.js?v=2d776b9"></script>
-    <script src="leaderboard.js?v=2d776b9"></script>
-    <script src="custom-blocks.js?v=2d776b9"></script>
-    <script src="dining-halls.js?v=2d776b9"></script>
-    <script src="week-view.js?v=2d776b9"></script>
-    <script src="spot-reports.js?v=2d776b9"></script>
-    <script src="spot-details.js?v=2d776b9"></script>
-    <script src="share-links.js?v=2d776b9"></script>
-    <script src="trip-planner.js?v=2d776b9"></script>
-    <script src="bike-rides.js?v=2d776b9"></script>
-    <script src="wheelchair.js?v=2d776b9"></script>
-    <script src="bike-paths.js?v=2d776b9"></script>
-    <script src="bike-map.js?v=2d776b9"></script>
-    <script src="app.js?v=2d776b9"></script>
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+      integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
+      crossorigin="anonymous"
+    ></script>
+    <script src="buildings.js?v=6de0d74"></script>
+    <script src="walk-timer.js?v=6de0d74"></script>
+    <script src="gps-track.js?v=6de0d74"></script>
+    <script src="record.js?v=6de0d74"></script>
+    <script src="buffers.js?v=6de0d74"></script>
+    <script src="saved-routes.js?v=6de0d74"></script>
+    <script src="study-spots.js?v=6de0d74"></script>
+    <script src="added-spots.js?v=6de0d74"></script>
+    <script src="friends.js?v=6de0d74"></script>
+    <script src="leaderboard.js?v=6de0d74"></script>
+    <script src="custom-blocks.js?v=6de0d74"></script>
+    <script src="dining-halls.js?v=6de0d74"></script>
+    <script src="week-view.js?v=6de0d74"></script>
+    <script src="spot-reports.js?v=6de0d74"></script>
+    <script src="spot-details.js?v=6de0d74"></script>
+    <script src="share-links.js?v=6de0d74"></script>
+    <script src="trip-planner.js?v=6de0d74"></script>
+    <script src="bike-rides.js?v=6de0d74"></script>
+    <script src="wheelchair.js?v=6de0d74"></script>
+    <script src="bike-paths.js?v=6de0d74"></script>
+    <script src="bike-map.js?v=6de0d74"></script>
+    <script src="app.js?v=6de0d74"></script>
   </body>
 </html>

@@ -1,6 +1,14 @@
 // Helpers for the Record tab (Idea B in PLAN.md): which leg to suggest, naming
 // where a free trip started and ended, and reminding you to stop one.
 
+// Every key this app saves in the browser starts with this, so "Delete all my
+// data" can find them all, including ones from features since removed.
+const APP_STORAGE_PREFIX = "class-routes.";
+
+function appStorageKeys(allKeys) {
+  return allKeys.filter((key) => key.startsWith(APP_STORAGE_PREFIX));
+}
+
 // Which of today's legs to suggest recording: the first one going to a class
 // that hasn't started yet (legs are { arriveBy: minutes since midnight, or
 // null for the walk back to your starting point }). Falls back to the first leg.

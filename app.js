@@ -458,7 +458,9 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
     const { stoppedSeconds } = finishTrack(track, Date.now());
     const stopped = stoppedSeconds > 0 ? ` · ${formatElapsed(stoppedSeconds)} stopped` : "";
     const reminder = isFree && shouldRemindToStop(track, Date.now()) ? " · Still recording: tap Stop if you're done." : "";
-    readout.textContent = `${byBike ? "Riding" : mode === "wheelchair" ? "Going" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${stopped}${reminder}${locationNote}`;
+    // While the phone is being asked for location, say so plainly.
+    const badge = watchId !== null ? "📍 Location on · " : "";
+    readout.textContent = `${badge}${byBike ? "Riding" : mode === "wheelchair" ? "Going" : "Walking"}… ${formatElapsed((Date.now() - startedAt) / 1000)}${left}${stopped}${reminder}${locationNote}`;
   }
 
   function stopWatchingLocation() {
@@ -968,6 +970,29 @@ function appendSavedRoutesControls(item, from, to, mode) {
     renderRoutes();
   });
   item.appendChild(details);
+}
+
+// Deletes everything this app saved on this device, after asking, then reloads.
+function setUpDeleteAllData() {
+  document.getElementById("delete-all-data").addEventListener("click", () => {
+    let keys;
+    try {
+      keys = appStorageKeys(Object.keys(localStorage));
+    } catch {
+      document.getElementById("delete-data-note").textContent = "This browser isn't letting the app use storage, so there's nothing saved to delete.";
+      return;
+    }
+    if (keys.length === 0) {
+      document.getElementById("delete-data-note").textContent = "Nothing is saved on this device.";
+      return;
+    }
+    const message =
+      "Delete everything Class Routes saved on this device: your classes, blocks, starting point, timed walks and rides, " +
+      "saved routes, study spots you added, reports and settings? This can't be undone.";
+    if (!confirm(message)) return;
+    for (const key of keys) localStorage.removeItem(key);
+    location.reload();
+  });
 }
 
 function setUpSavedRoutes() {
@@ -1528,7 +1553,11 @@ function sharedScheduleDayHtml(shared, day, placement) {
   const items = [
     ...shared.classes
       .filter((entry) => entry.days.includes(day))
-      .map((entry) => ({ entry, label: entry.course || findBuilding(entry.buildingId).name, place: findBuilding(entry.buildingId).name })),
+      .map((entry) => {
+        // Times-only links leave the building out.
+        const place = entry.buildingId ? findBuilding(entry.buildingId).name : "";
+        return { entry, label: entry.course || place || "Class", place };
+      }),
     ...shared.blocks.filter((block) => block.days.includes(day)).map((block) => ({ entry: block, label: block.name, place: "" })),
   ];
   const { lanes, laneCount } = assignLanes(items.map(({ entry }) => placement(entry)));
@@ -2681,14 +2710,29 @@ function showScheduleShareMessage(text, isError = false) {
   message.className = isError ? "form-error" : "status";
 }
 
+// "Mon Wed Fri 10:00 AM–10:50 AM", for the share preview.
+function describeWhen(entry) {
+  const start = toMinutes(entry.time);
+  return `${describeDays(entry.days)} ${formatMinutes(start)}–${formatMinutes(start + entry.lengthMinutes)}`;
+}
+
+// The preview under Share my schedule: exactly what the link will include.
+function renderSchedulePreview() {
+  const timesOnly = document.getElementById("schedule-times-only").checked;
+  const lines = schedulePreviewLines({ classes, blocks }, timesOnly, (id) => findBuilding(id).name, describeWhen);
+  document.getElementById("schedule-preview").innerHTML =
+    lines.length === 0 ? "<li>Nothing yet: add a class or a block first.</li>" : lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+}
+
 async function shareMySchedule(name) {
   const mine = { name, classes, blocks };
   if (classes.length === 0 && blocks.length === 0) {
     showScheduleShareMessage("Nothing to share yet: add a class or a block first.", true);
     return;
   }
+  const timesOnly = document.getElementById("schedule-times-only").checked;
   await sendLink({
-    hash: encodeSchedule(mine),
+    hash: encodeSchedule(mine, Date.now(), { timesOnly }),
     title: `${name.trim() || "My"}'s class schedule`,
     what: describeSchedule(mine),
     showMessage: showScheduleShareMessage,
@@ -2875,6 +2919,9 @@ setUpTripControl();
 setUpStartingPoint();
 setUpRecordView();
 setUpSavedRoutes();
+setUpDeleteAllData();
+document.getElementById("schedule-times-only").addEventListener("change", renderSchedulePreview);
+document.getElementById("schedule-share-details").addEventListener("toggle", renderSchedulePreview);
 document.getElementById("schedule-share-form").addEventListener("submit", (event) => {
   event.preventDefault();
   shareMySchedule(document.getElementById("schedule-share-name").value);

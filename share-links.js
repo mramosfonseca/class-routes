@@ -144,15 +144,17 @@ const SCHEDULE_LINK_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // The "#schedule=…" part of a link. Only what the calendar needs is included.
-function encodeSchedule({ name, classes, blocks }, now = Date.now()) {
+// With timesOnly, buildings and rooms are left out, so the link says when
+// you're busy but not where you'll be.
+function encodeSchedule({ name, classes, blocks }, now = Date.now(), { timesOnly = false } = {}) {
   const payload = {
     version: 1,
     name: name.trim().slice(0, SCHEDULE_NAME_MAX),
     createdAt: now,
     classes: classes.map(({ course, buildingId, room, days, time, lengthMinutes }) => ({
       course,
-      buildingId,
-      room,
+      buildingId: timesOnly ? null : buildingId,
+      room: timesOnly ? "" : room,
       days,
       time,
       lengthMinutes,
@@ -166,7 +168,8 @@ function isValidDays(days) {
   return Array.isArray(days) && days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6);
 }
 
-// A shared class, checked: its building must be one the app knows.
+// A shared class, checked: its building must be one the app knows, or left
+// out (null) in a times-only link.
 function isValidSharedClass(entry, isKnownBuilding) {
   return (
     entry &&
@@ -174,7 +177,7 @@ function isValidSharedClass(entry, isKnownBuilding) {
     entry.course.length <= 40 &&
     typeof entry.room === "string" &&
     entry.room.length <= 12 &&
-    isKnownBuilding(entry.buildingId) &&
+    (entry.buildingId === null || isKnownBuilding(entry.buildingId)) &&
     isValidDays(entry.days) &&
     isClockTime(entry.time) &&
     Number.isFinite(entry.lengthMinutes) &&
@@ -207,6 +210,18 @@ function decodeSchedule(hash, isKnownBuilding, now = Date.now()) {
     .slice(0, SCHEDULE_MAX_ITEMS);
   if (classes.length === 0 && blocks.length === 0) return null;
   return { name, classes, blocks, createdAt: payload.createdAt };
+}
+
+// Exactly what a schedule link will include, one line per class or block, for
+// the preview before sharing. placeName(buildingId) gives a building's name.
+function schedulePreviewLines({ classes, blocks }, timesOnly, placeName, describeWhen) {
+  return [
+    ...classes.map((entry) => {
+      const where = timesOnly ? "" : ` · ${placeName(entry.buildingId)}${entry.room ? ` ${entry.room}` : ""}`;
+      return `${entry.course || "Class"} · ${describeWhen(entry)}${where}`;
+    }),
+    ...blocks.map((block) => `${block.name} · ${describeWhen(block)}`),
+  ];
 }
 
 // "4 classes and 1 block"
