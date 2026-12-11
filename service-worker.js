@@ -10,7 +10,7 @@
 // Your saved classes and trips are separate (browser storage), not in here.
 
 // Replaced with the commit by publish-site.sh, so each publish is a new version.
-const CACHE_VERSION = "80c11b1";
+const CACHE_VERSION = "ed27459";
 const APP_CACHE = `class-routes-app-${CACHE_VERSION}`;
 const TILE_CACHE = "class-routes-tiles";
 const DATA_CACHE = "class-routes-data";
@@ -52,7 +52,10 @@ self.addEventListener("fetch", (event) => {
 async function networkFirst(request, cacheName, limit = null) {
   const cache = await caches.open(cacheName);
   try {
-    const response = await fetch(request);
+    // For the page itself, always ask the server whether there's a newer one
+    // (the browser may otherwise reuse its copy for up to 10 minutes after a
+    // publish, which would also bring back the old scripts it points to).
+    const response = await fetch(request, request.mode === "navigate" ? { cache: "no-cache" } : undefined);
     if (response.ok) {
       await cache.put(request, response.clone());
       if (limit) await trim(cache, limit);
