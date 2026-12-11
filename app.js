@@ -1188,6 +1188,30 @@ function setUpLeaveReminders() {
   setTimeout(checkLeaveReminder, 3000); // once the day's routes have loaded
 }
 
+// ---- Options toggle (phones) ----
+
+const OPTIONS_OPEN_STORAGE_KEY = "class-routes.options-open";
+
+// On phones the controls above the map fold into "▾ Options" so the map gets
+// more room; the choice is remembered. (Laptops don't show the toggle.)
+function setUpOptionsToggle() {
+  const bar = document.getElementById("spot-bar");
+  const toggle = document.getElementById("options-toggle");
+  const show = (open) => {
+    bar.classList.toggle("options-folded", !open);
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? "▴ Fewer options" : "▾ Options";
+  };
+  let open = loadSaved(OPTIONS_OPEN_STORAGE_KEY, (json) => json === "true");
+  show(open);
+  toggle.addEventListener("click", () => {
+    open = !open;
+    saveToStorage(OPTIONS_OPEN_STORAGE_KEY, open);
+    show(open);
+    map.invalidateSize();
+  });
+}
+
 // ---- Record tab (see record.js and gps-track.js) ----
 
 // Today's legs, for picking what to record: { from, to, mode, meters, minutes }.
@@ -3231,6 +3255,7 @@ setUpDeleteAllData();
 setUpQrCodes();
 setUpRatings();
 setUpLeaveReminders();
+setUpOptionsToggle();
 document.getElementById("ask-routes").addEventListener("click", askForRoutes);
 // Turning a phone sideways (or resizing a window) can switch between the phone
 // and wide layouts, which changes how many days the Week view shows. The List

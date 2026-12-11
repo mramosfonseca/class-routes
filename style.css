@@ -641,6 +641,42 @@ button.remove {
   height: 18px;
 }
 
+/* Map zoom buttons big enough to tap easily (44 px), on every screen. */
+.leaflet-control-zoom a,
+.leaflet-touch .leaflet-control-zoom a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+}
+
+/* The Options toggle only appears on phones (see the max-width: 599px block). */
+.options-toggle {
+  display: none;
+}
+
+/* The Safety section at the top of the side panel. */
+.safety-list {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.safety-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.4;
+}
+
+.safety-call {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: 6px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
 /* The legend's emergency phone dot, matching the map. */
 .phone-dot {
   display: inline-block;
@@ -690,7 +726,7 @@ button.secondary {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   color: var(--muted);
 }
 
@@ -1577,14 +1613,34 @@ button.danger {
   /* The legend stays on one line and scrolls sideways instead of wrapping. The
      bottom padding keeps its scrollbar below the words instead of over them,
      and leaves some space before the map. */
+  /* The legend wraps onto a second line instead of scrolling sideways, at a
+     size that's readable on a phone. */
   .spot-legend {
-    flex-wrap: nowrap;
     width: 100%;
-    overflow-x: auto;
-    padding: 2px 0 8px;
-    font-size: 0.75rem;
+    padding: 2px 0 6px;
+    font-size: 0.85rem;
     line-height: 1.4;
-    scrollbar-width: thin;
+  }
+
+  /* Bigger "6 min walk" labels on routes. */
+  .leaflet-tooltip {
+    font-size: 0.95rem;
+    padding: 4px 8px;
+  }
+
+  /* Study spot dots 20% bigger, so their symbols are easier to see and tap. */
+  .spot-icon span {
+    transform: scale(1.2);
+  }
+
+  /* Options: on phones the controls above the map fold into one row, so the
+     map gets more room. The legend stays visible. */
+  .spot-bar .options-toggle {
+    display: inline-flex;
+  }
+
+  .spot-bar.options-folded > :not(.options-toggle):not(.spot-legend) {
+    display: none;
   }
 
   .spot-legend li {

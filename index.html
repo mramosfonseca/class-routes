@@ -23,8 +23,8 @@
       integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="style.css?v=fc8fc10" />
-    <script src="theme.js?v=fc8fc10"></script>
+    <link rel="stylesheet" href="style.css?v=35f0788" />
+    <script src="theme.js?v=35f0788"></script>
   </head>
   <body>
     <header>
@@ -44,6 +44,26 @@
     </div>
     <main>
       <section class="panel">
+        <!-- Safety contacts, checked on the official pages 2026-12-11 (see README). -->
+        <details class="panel-section safety" data-section="safety" open>
+          <summary><h2>Safety</h2></summary>
+          <ul class="safety-list">
+            <li><a href="tel:911" class="safety-call">📞 911</a> Emergency</li>
+            <li><a href="tel:+12173331216" class="safety-call">📞 217-333-1216</a> University of Illinois Police</li>
+            <li>
+              <a href="tel:+12173331216" class="safety-call">🚶 SafeWalks</a> Free walking escort, every day 9 p.m.–2:30 a.m.
+              Call 217-333-1216 at least 15 minutes ahead.
+              <a href="https://police.illinois.edu/community-outreach/safewalks-and-student-patrol/" target="_blank" rel="noopener">More</a>
+            </li>
+            <li>
+              <a href="tel:+12173848188" class="safety-call">🚌 SafeRides</a> MTD's on-demand van during fall and spring semesters, with your iCard.
+              Request it in the MTD Connect (by Via) app or at 217-384-8188.
+              <a href="https://mtd.org/maps-and-schedules/uiuc-learn-to-ride/saferides/" target="_blank" rel="noopener">More</a>
+            </li>
+            <li><span class="phone-dot" aria-hidden="true"></span> Blue dots on the map are emergency phones; they also reach a dispatcher.</li>
+          </ul>
+          <p class="status">Class Routes is a student project, not an official University of Illinois app. It doesn't contact anyone for you; in an emergency, call 911.</p>
+        </details>
         <details class="panel-section" data-section="classes" open>
           <summary><h2>Your classes</h2></summary>
           <ol id="class-list" class="class-list"></ol>
@@ -121,6 +141,7 @@
           <button id="record-tab" class="view-tab" role="tab" aria-selected="false">Record</button>
         </div>
         <div id="spot-bar" class="spot-bar">
+          <button id="options-toggle" type="button" class="secondary options-toggle" aria-expanded="false" aria-controls="spot-bar">▾ Options</button>
           <label class="spot-toggle" for="spot-time">Study spots at</label>
           <input id="spot-time" type="time" step="60" />
           <button id="spot-now" type="button" class="secondary" title="Set the study spot time to right now">Now</button>
@@ -372,31 +393,31 @@
       integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
       crossorigin="anonymous"
     ></script>
-    <script src="buildings.js?v=fc8fc10"></script>
-    <script src="walk-timer.js?v=fc8fc10"></script>
-    <script src="gps-track.js?v=fc8fc10"></script>
-    <script src="record.js?v=fc8fc10"></script>
-    <script src="reminders.js?v=fc8fc10"></script>
-    <script src="buffers.js?v=fc8fc10"></script>
-    <script src="saved-routes.js?v=fc8fc10"></script>
-    <script src="study-spots.js?v=fc8fc10"></script>
-    <script src="added-spots.js?v=fc8fc10"></script>
-    <script src="friends.js?v=fc8fc10"></script>
-    <script src="leaderboard.js?v=fc8fc10"></script>
-    <script src="custom-blocks.js?v=fc8fc10"></script>
-    <script src="dining-halls.js?v=fc8fc10"></script>
-    <script src="week-view.js?v=fc8fc10"></script>
-    <script src="spot-reports.js?v=fc8fc10"></script>
-    <script src="spot-details.js?v=fc8fc10"></script>
-    <script src="spot-ratings.js?v=fc8fc10"></script>
-    <script src="share-links.js?v=fc8fc10"></script>
-    <script src="route-sharing.js?v=fc8fc10"></script>
-    <script src="trip-planner.js?v=fc8fc10"></script>
-    <script src="bike-rides.js?v=fc8fc10"></script>
-    <script src="wheelchair.js?v=fc8fc10"></script>
-    <script src="bike-paths.js?v=fc8fc10"></script>
-    <script src="emergency-phones.js?v=fc8fc10"></script>
-    <script src="bike-map.js?v=fc8fc10"></script>
-    <script src="app.js?v=fc8fc10"></script>
+    <script src="buildings.js?v=35f0788"></script>
+    <script src="walk-timer.js?v=35f0788"></script>
+    <script src="gps-track.js?v=35f0788"></script>
+    <script src="record.js?v=35f0788"></script>
+    <script src="reminders.js?v=35f0788"></script>
+    <script src="buffers.js?v=35f0788"></script>
+    <script src="saved-routes.js?v=35f0788"></script>
+    <script src="study-spots.js?v=35f0788"></script>
+    <script src="added-spots.js?v=35f0788"></script>
+    <script src="friends.js?v=35f0788"></script>
+    <script src="leaderboard.js?v=35f0788"></script>
+    <script src="custom-blocks.js?v=35f0788"></script>
+    <script src="dining-halls.js?v=35f0788"></script>
+    <script src="week-view.js?v=35f0788"></script>
+    <script src="spot-reports.js?v=35f0788"></script>
+    <script src="spot-details.js?v=35f0788"></script>
+    <script src="spot-ratings.js?v=35f0788"></script>
+    <script src="share-links.js?v=35f0788"></script>
+    <script src="route-sharing.js?v=35f0788"></script>
+    <script src="trip-planner.js?v=35f0788"></script>
+    <script src="bike-rides.js?v=35f0788"></script>
+    <script src="wheelchair.js?v=35f0788"></script>
+    <script src="bike-paths.js?v=35f0788"></script>
+    <script src="emergency-phones.js?v=35f0788"></script>
+    <script src="bike-map.js?v=35f0788"></script>
+    <script src="app.js?v=35f0788"></script>
   </body>
 </html>
