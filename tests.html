@@ -13,28 +13,29 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=e2cebc6"></script>
-    <script src="gps-track.js?v=e2cebc6"></script>
-    <script src="record.js?v=e2cebc6"></script>
-    <script src="buffers.js?v=e2cebc6"></script>
-    <script src="saved-routes.js?v=e2cebc6"></script>
-    <script src="study-spots.js?v=e2cebc6"></script>
-    <script src="added-spots.js?v=e2cebc6"></script>
-    <script src="buildings.js?v=e2cebc6"></script>
-    <script src="friends.js?v=e2cebc6"></script>
-    <script src="leaderboard.js?v=e2cebc6"></script>
-    <script src="custom-blocks.js?v=e2cebc6"></script>
-    <script src="dining-halls.js?v=e2cebc6"></script>
-    <script src="week-view.js?v=e2cebc6"></script>
-    <script src="spot-reports.js?v=e2cebc6"></script>
-    <script src="spot-details.js?v=e2cebc6"></script>
-    <script src="spot-ratings.js?v=e2cebc6"></script>
-    <script src="share-links.js?v=e2cebc6"></script>
-    <script src="trip-planner.js?v=e2cebc6"></script>
-    <script src="bike-rides.js?v=e2cebc6"></script>
-    <script src="wheelchair.js?v=e2cebc6"></script>
-    <script src="bike-paths.js?v=e2cebc6"></script>
-    <script src="bike-map.js?v=e2cebc6"></script>
+    <script src="walk-timer.js?v=8570e37"></script>
+    <script src="gps-track.js?v=8570e37"></script>
+    <script src="record.js?v=8570e37"></script>
+    <script src="buffers.js?v=8570e37"></script>
+    <script src="saved-routes.js?v=8570e37"></script>
+    <script src="study-spots.js?v=8570e37"></script>
+    <script src="added-spots.js?v=8570e37"></script>
+    <script src="buildings.js?v=8570e37"></script>
+    <script src="friends.js?v=8570e37"></script>
+    <script src="leaderboard.js?v=8570e37"></script>
+    <script src="custom-blocks.js?v=8570e37"></script>
+    <script src="dining-halls.js?v=8570e37"></script>
+    <script src="week-view.js?v=8570e37"></script>
+    <script src="spot-reports.js?v=8570e37"></script>
+    <script src="spot-details.js?v=8570e37"></script>
+    <script src="spot-ratings.js?v=8570e37"></script>
+    <script src="share-links.js?v=8570e37"></script>
+    <script src="route-sharing.js?v=8570e37"></script>
+    <script src="trip-planner.js?v=8570e37"></script>
+    <script src="bike-rides.js?v=8570e37"></script>
+    <script src="wheelchair.js?v=8570e37"></script>
+    <script src="bike-paths.js?v=8570e37"></script>
+    <script src="bike-map.js?v=8570e37"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -880,6 +881,20 @@
           .sort(compareByRating)
           .map((s) => `${s.average}/${s.count}`);
         assertEqual(order.join(" "), "4.5/5 4.5/2 3/1 null/0");
+      });
+
+      test("one trip's routes travel in a link, never for a home trip, and import once", () => {
+        const route = { path: [[40.1138, -88.2249], [40.1093, -88.2283]], seconds: 400, meters: 500, date: 1000 };
+        const shared = decodeRoutesShare(encodeRoutesShare("walk:siebel>altgeld", [route, route, route, route]));
+        assertEqual(`${shared.key} ${shared.routes.length}`, "walk:siebel>altgeld 3"); // at most 3
+        assertEqual(JSON.stringify(shared.routes[0].path), JSON.stringify(route.path));
+        assertEqual(decodeRoutesShare(encodeRoutesShare("walk:start>altgeld", [route])), null); // home trips never
+        assertEqual(decodeRoutesShare("#routes=broken"), null);
+        let added = addSharedRoutes([], shared.key, shared.routes.slice(0, 1), 5);
+        assertEqual(added.added, 1);
+        added = addSharedRoutes(added.sharedRoutes, shared.key, shared.routes.slice(0, 1), 6);
+        assertEqual(added.added, 0); // the same link again
+        assertEqual(parseSharedRoutes(JSON.stringify(added.sharedRoutes)).length, 1);
       });
 
       test("bike path points unpack from first point plus changes", () => {

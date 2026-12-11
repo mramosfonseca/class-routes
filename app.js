@@ -8,6 +8,7 @@ const WALKS_STORAGE_KEY = "class-routes.walks";
 const RIDES_STORAGE_KEY = "class-routes.rides";
 const WHEELCHAIR_TRIPS_STORAGE_KEY = "class-routes.wheelchair-trips";
 const SAVED_ROUTES_STORAGE_KEY = "class-routes.saved-routes";
+const SHARED_ROUTES_STORAGE_KEY = "class-routes.shared-routes";
 const BLOCKS_STORAGE_KEY = "class-routes.blocks";
 const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
 const TRAVEL_BUFFER_STORAGE_KEY = "class-routes.extra-minutes";
@@ -104,6 +105,8 @@ let rides = loadSaved(RIDES_STORAGE_KEY, parseRides);
 let wheelchairTrips = loadSaved(WHEELCHAIR_TRIPS_STORAGE_KEY, parseWheelchairTrips);
 // Your saved Best / Backup / Previous best routes per trip (saved-routes.js).
 let savedRoutes = loadSaved(SAVED_ROUTES_STORAGE_KEY, parseSavedRoutes);
+// Routes friends shared with you, kept apart from yours (route-sharing.js).
+let sharedRoutes = loadSaved(SHARED_ROUTES_STORAGE_KEY, parseSharedRoutes);
 // Saved routes you chose to also show on the map: "key|slot".
 const shownSavedSlots = new Set();
 // Trips whose Saved routes section is open, so it stays open when redrawn.
@@ -926,8 +929,14 @@ function legRouteKey(from, to, mode) {
 // returns the Best route to draw in place of the router's, if there is one.
 function drawSavedRoutes(from, to, mode) {
   const key = legRouteKey(from, to, mode);
-  const slots = savedRoutes[key];
-  if (!slots) return null;
+  const slots = savedRoutes[key] ?? {};
+  sharedRoutes.forEach((route, index) => {
+    if (route.key === key && shownSavedSlots.has(`${key}|shared-${index}`)) {
+      L.polyline(route.path, { color: "#7c3aed", weight: 4, opacity: 0.9, dashArray: "2 8", lineCap: "round" })
+        .bindTooltip("A route shared with you")
+        .addTo(routeLayer);
+    }
+  });
   for (const slot of ["backup", "previous"]) {
     if (slots[slot] && shownSavedSlots.has(`${key}|${slot}`)) {
       L.polyline(slots[slot].path, { color: "#64748b", weight: 4, opacity: 0.9, dashArray: "6 6" })
@@ -943,8 +952,9 @@ const SAVED_SLOT_LABELS = { best: "Best", backup: "Backup", previous: "Previous 
 // A leg's "Saved routes" section: each saved slot with its buttons.
 function appendSavedRoutesControls(item, from, to, mode) {
   const key = legRouteKey(from, to, mode);
-  const slots = savedRoutes[key];
-  if (!slots) return;
+  const slots = savedRoutes[key] ?? {};
+  const received = sharedRoutes.map((route, index) => ({ route, index })).filter(({ route }) => route.key === key);
+  if (Object.keys(slots).length === 0 && received.length === 0) return;
   const details = document.createElement("details");
   details.className = "saved-routes";
   details.open = openSavedRouteTrips.has(key);
@@ -962,11 +972,42 @@ function appendSavedRoutesControls(item, from, to, mode) {
     actions.push(`<button type="button" class="chip" data-act="delete" data-slot="${slot}">Delete</button>`);
     html += `<div class="saved-route-row spot-filters"><span>${SAVED_SLOT_LABELS[slot]} · ${formatElapsed(route.seconds)} · ${Math.round(route.meters)} m · ${when}</span>${actions.join("")}</div>`;
   }
+  for (const { route, index } of received) {
+    const when = new Date(route.date).toLocaleDateString([], { month: "short", day: "numeric" });
+    html +=
+      `<div class="saved-route-row spot-filters"><span>Shared route · ${formatElapsed(route.seconds)} · ${Math.round(route.meters)} m · ${when}</span>` +
+      `<button type="button" class="chip" data-act="show" data-slot="shared-${index}" aria-pressed="${shownSavedSlots.has(`${key}|shared-${index}`)}">Show on map</button>` +
+      `<button type="button" class="chip" data-act="delete-shared" data-index="${index}">Delete</button></div>`;
+  }
+  // Share this trip's own routes (never a trip to or from your starting point).
+  if (Object.keys(slots).length > 0 && isShareableTrip(key)) {
+    html +=
+      `<div class="saved-route-row spot-filters">` +
+      `<button type="button" class="chip" data-act="share-qr">Share routes (QR code)</button>` +
+      `<button type="button" class="chip" data-act="share-link">Share routes (link)</button></div>`;
+  }
   details.innerHTML = html;
   details.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-act]");
     if (!button) return;
     const { act, slot } = button.dataset;
+    const mine = SAVED_ROUTE_SLOTS.map((name) => slots[name]).filter(Boolean);
+    const what = `${mine.length} route${mine.length === 1 ? "" : "s"} for ${classPlace(from)} → ${classPlace(to)}`;
+    if (act === "share-qr") {
+      showQrCode({ hash: encodeRoutesShare(key, mine), title: "My saved routes", what });
+      return;
+    }
+    if (act === "share-link") {
+      sendLink({ hash: encodeRoutesShare(key, mine), title: "My saved routes", what, showMessage: showShareMessage });
+      return;
+    }
+    if (act === "delete-shared") {
+      sharedRoutes = sharedRoutes.filter((_, index) => index !== Number(button.dataset.index));
+      saveToStorage(SHARED_ROUTES_STORAGE_KEY, sharedRoutes);
+      shownSavedSlots.clear();
+      renderRoutes();
+      return;
+    }
     if (act === "show") {
       const shown = `${key}|${slot}`;
       if (shownSavedSlots.has(shown)) shownSavedSlots.delete(shown);
@@ -2874,7 +2915,36 @@ function handleShareLink() {
     showShareMessage("Class Routes no longer shares schedules, so that schedule link can't be opened.", true);
     return;
   }
+  if (location.hash.startsWith(`#${ROUTES_LINK_PREFIX}`)) {
+    offerSharedRoutes();
+    return;
+  }
   offerSharedSpots();
+}
+
+// A routes link: shows what's coming and imports only when you tap Import.
+// Shared routes never replace your own.
+function offerSharedRoutes() {
+  const shared = decodeRoutesShare(location.hash);
+  if (!shared) {
+    clearShareFromAddress();
+    showShareMessage("That routes link didn't have any routes we could read.", true);
+    return;
+  }
+  const [mode, pair] = shared.key.split(":");
+  const [fromId, toId] = pair.split(">");
+  const place = (id) => findBuilding(id)?.name ?? id;
+  const count = shared.routes.length;
+  const text =
+    `Someone shared ${count} ${mode} route${count === 1 ? "" : "s"} for ${place(fromId)} → ${place(toId)}. ` +
+    "Import adds them as shared routes on that trip; your own routes aren't changed.";
+  showLinkBanner(text, "Import", () => {
+    const result = addSharedRoutes(sharedRoutes, shared.key, shared.routes);
+    sharedRoutes = result.sharedRoutes;
+    saveToStorage(SHARED_ROUTES_STORAGE_KEY, sharedRoutes);
+    renderRoutes();
+    showShareMessage(result.added ? `Imported ${result.added} shared route${result.added === 1 ? "" : "s"}; see the trip's Saved routes.` : "Nothing new: you already have these routes.");
+  });
 }
 
 // If the page was opened from a share link, offers to import it.
