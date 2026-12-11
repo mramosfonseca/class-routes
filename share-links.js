@@ -131,105 +131,29 @@ function mergeShared(mine, shared, measure) {
   };
 }
 
-// ---- Schedule links ----
-// Your classes and custom blocks, for someone to see on their Week calendar for
-// a while. The person who opens one never saves it; see app.js.
+// ---- Old schedule links ----
 
-const SCHEDULE_LINK_PREFIX = "schedule=";
-const SCHEDULE_NAME_MAX = 30;
-const SCHEDULE_MAX_ITEMS = 40;
-// A schedule link stops working after this long, so an old link in a group chat
-// doesn't show an outdated schedule.
-const SCHEDULE_LINK_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
+// Schedule sharing was removed (2026-12-10); links people already have start
+// with this, so the app can say so instead of doing nothing.
+const OLD_SCHEDULE_LINK_PREFIX = "schedule=";
 
-// The "#schedule=…" part of a link. Only what the calendar needs is included.
-// With timesOnly, buildings and rooms are left out, so the link says when
-// you're busy but not where you'll be.
-function encodeSchedule({ name, classes, blocks }, now = Date.now(), { timesOnly = false } = {}) {
-  const payload = {
-    version: 1,
-    name: name.trim().slice(0, SCHEDULE_NAME_MAX),
-    createdAt: now,
-    classes: classes.map(({ course, buildingId, room, days, time, lengthMinutes }) => ({
-      course,
-      buildingId: timesOnly ? null : buildingId,
-      room: timesOnly ? "" : room,
-      days,
-      time,
-      lengthMinutes,
-    })),
-    blocks: blocks.map(({ name: blockName, days, time, lengthMinutes }) => ({ name: blockName, days, time, lengthMinutes })),
-  };
-  return `#${SCHEDULE_LINK_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
+// ---- QR codes: the same share links, drawn as a code to scan in person ----
+
+// Past this length a QR code gets too dense to scan reliably from a screen.
+const QR_MAX_LINK_LENGTH = 1500;
+
+// The full link for a share's "#…" part, on this site.
+function shareLinkFor(hash, base) {
+  return `${base}${hash}`;
 }
 
-function isValidDays(days) {
-  return Array.isArray(days) && days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6);
+function qrFits(link) {
+  return link.length <= QR_MAX_LINK_LENGTH;
 }
 
-// A shared class, checked: its building must be one the app knows, or left
-// out (null) in a times-only link.
-function isValidSharedClass(entry, isKnownBuilding) {
-  return (
-    entry &&
-    typeof entry.course === "string" &&
-    entry.course.length <= 40 &&
-    typeof entry.room === "string" &&
-    entry.room.length <= 12 &&
-    (entry.buildingId === null || isKnownBuilding(entry.buildingId)) &&
-    isValidDays(entry.days) &&
-    isClockTime(entry.time) &&
-    Number.isFinite(entry.lengthMinutes) &&
-    entry.lengthMinutes >= 5 &&
-    entry.lengthMinutes <= 600
-  );
-}
-
-// Reads a schedule from a link's "#schedule=…" part. Returns the schedule,
-// { expired: true } for a link older than SCHEDULE_LINK_DAYS, or null when
-// there isn't one or it's broken.
-function decodeSchedule(hash, isKnownBuilding, now = Date.now()) {
-  const text = String(hash ?? "").replace(/^#/, "");
-  if (!text.startsWith(SCHEDULE_LINK_PREFIX)) return null;
-  let payload;
-  try {
-    payload = JSON.parse(fromBase64Url(text.slice(SCHEDULE_LINK_PREFIX.length)));
-  } catch {
-    return null;
-  }
-  if (!payload || payload.version !== 1 || !Number.isFinite(payload.createdAt)) return null;
-  if (now - payload.createdAt > SCHEDULE_LINK_DAYS * DAY_MS) return { expired: true };
-  const name = typeof payload.name === "string" && payload.name.trim() ? payload.name.trim().slice(0, SCHEDULE_NAME_MAX) : "A friend";
-  const classes = (Array.isArray(payload.classes) ? payload.classes : [])
-    .filter((entry) => isValidSharedClass(entry, isKnownBuilding))
-    .slice(0, SCHEDULE_MAX_ITEMS);
-  const blocks = (Array.isArray(payload.blocks) ? payload.blocks : [])
-    .filter((block) => block && blockError({ ...block, color: DEFAULT_BLOCK_COLOR }) === "")
-    .map(({ name: blockName, days, time, lengthMinutes }) => ({ name: blockName, days, time, lengthMinutes }))
-    .slice(0, SCHEDULE_MAX_ITEMS);
-  if (classes.length === 0 && blocks.length === 0) return null;
-  return { name, classes, blocks, createdAt: payload.createdAt };
-}
-
-// Exactly what a schedule link will include, one line per class or block, for
-// the preview before sharing. placeName(buildingId) gives a building's name.
-function schedulePreviewLines({ classes, blocks }, timesOnly, placeName, describeWhen) {
-  return [
-    ...classes.map((entry) => {
-      const where = timesOnly ? "" : ` · ${placeName(entry.buildingId)}${entry.room ? ` ${entry.room}` : ""}`;
-      return `${entry.course || "Class"} · ${describeWhen(entry)}${where}`;
-    }),
-    ...blocks.map((block) => `${block.name} · ${describeWhen(block)}`),
-  ];
-}
-
-// "4 classes and 1 block"
-function describeSchedule({ classes, blocks }) {
-  const parts = [];
-  if (classes.length > 0) parts.push(`${classes.length} class${classes.length === 1 ? "" : "es"}`);
-  if (blocks.length > 0) parts.push(`${blocks.length} block${blocks.length === 1 ? "" : "s"}`);
-  return parts.join(" and ");
+// A spot share without its "how full" reports, to make a QR code small enough.
+function withoutReports(share) {
+  return { ...share, spotReports: [] };
 }
 
 // ["a", "b", "c"] → "a, b and c".

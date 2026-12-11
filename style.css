@@ -1042,6 +1042,52 @@ button.close-x {
   margin-top: 4px;
 }
 
+/* Show QR code: a card over everything. The code stays dark on white in
+   both themes, because phone cameras read that best. */
+.qr-card {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(15 23 42 / 0.7);
+}
+
+.qr-card[hidden] {
+  display: none;
+}
+
+.qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(340px, 100%);
+  padding: 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  text-align: center;
+}
+
+.qr-code {
+  width: min(280px, 80vw);
+}
+
+.qr-code svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr-warning {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #475569;
+}
+
 /* Shown while offline, above the tabs. */
 .offline-note {
   margin: 0;
@@ -1120,53 +1166,6 @@ button.danger {
     transparent 6px,
     transparent 12px
   );
-}
-
-/* A schedule someone shared, on the Week calendar for a while */
-
-.shared-schedule-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  padding: 8px;
-  background: var(--today);
-  border-bottom: 1px solid var(--border);
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-
-.shared-event {
-  position: absolute;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 2px 4px;
-  border: 2px dashed #7c3aed;
-  border-radius: 4px;
-  background: var(--panel);
-  color: var(--text);
-  font-size: 0.75rem;
-  line-height: 1.25;
-}
-
-.shared-event strong {
-  color: #7c3aed;
-}
-
-:root[data-theme="dark"] .shared-event strong {
-  color: #c4b5fd;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .shared-event strong {
-    color: #c4b5fd;
-  }
-}
-
-.shared-event span {
-  color: var(--muted);
 }
 
 /* Share links */

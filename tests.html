@@ -13,27 +13,27 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=ed27459"></script>
-    <script src="gps-track.js?v=ed27459"></script>
-    <script src="record.js?v=ed27459"></script>
-    <script src="buffers.js?v=ed27459"></script>
-    <script src="saved-routes.js?v=ed27459"></script>
-    <script src="study-spots.js?v=ed27459"></script>
-    <script src="added-spots.js?v=ed27459"></script>
-    <script src="buildings.js?v=ed27459"></script>
-    <script src="friends.js?v=ed27459"></script>
-    <script src="leaderboard.js?v=ed27459"></script>
-    <script src="custom-blocks.js?v=ed27459"></script>
-    <script src="dining-halls.js?v=ed27459"></script>
-    <script src="week-view.js?v=ed27459"></script>
-    <script src="spot-reports.js?v=ed27459"></script>
-    <script src="spot-details.js?v=ed27459"></script>
-    <script src="share-links.js?v=ed27459"></script>
-    <script src="trip-planner.js?v=ed27459"></script>
-    <script src="bike-rides.js?v=ed27459"></script>
-    <script src="wheelchair.js?v=ed27459"></script>
-    <script src="bike-paths.js?v=ed27459"></script>
-    <script src="bike-map.js?v=ed27459"></script>
+    <script src="walk-timer.js?v=7c19a07"></script>
+    <script src="gps-track.js?v=7c19a07"></script>
+    <script src="record.js?v=7c19a07"></script>
+    <script src="buffers.js?v=7c19a07"></script>
+    <script src="saved-routes.js?v=7c19a07"></script>
+    <script src="study-spots.js?v=7c19a07"></script>
+    <script src="added-spots.js?v=7c19a07"></script>
+    <script src="buildings.js?v=7c19a07"></script>
+    <script src="friends.js?v=7c19a07"></script>
+    <script src="leaderboard.js?v=7c19a07"></script>
+    <script src="custom-blocks.js?v=7c19a07"></script>
+    <script src="dining-halls.js?v=7c19a07"></script>
+    <script src="week-view.js?v=7c19a07"></script>
+    <script src="spot-reports.js?v=7c19a07"></script>
+    <script src="spot-details.js?v=7c19a07"></script>
+    <script src="share-links.js?v=7c19a07"></script>
+    <script src="trip-planner.js?v=7c19a07"></script>
+    <script src="bike-rides.js?v=7c19a07"></script>
+    <script src="wheelchair.js?v=7c19a07"></script>
+    <script src="bike-paths.js?v=7c19a07"></script>
+    <script src="bike-map.js?v=7c19a07"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -655,43 +655,10 @@
         assertEqual(describeShare({ ...sampleShare, spotReports: reports }), '1 study spot, edits for 2 spots and 2 "how full" reports');
       });
 
-      const knownBuilding = (id) => BUILDINGS.some((building) => building.id === id);
-      const mySchedule = {
-        name: "Miguel",
-        classes: [{ course: "CS 124", buildingId: "foellinger", room: "", days: [1, 3, 5], time: "10:00", lengthMinutes: 50 }],
-        blocks: [{ id: "block-1", name: "Gym", days: [2, 4], time: "17:00", lengthMinutes: 60, color: DEFAULT_BLOCK_COLOR }],
-      };
-
-      test("a schedule link carries the classes and blocks, with only what the calendar needs", () => {
-        const now = Date.UTC(2026, 10, 23, 20, 0);
-        const hash = encodeSchedule(mySchedule, now);
-        assertEqual(/^#schedule=[A-Za-z0-9_-]+$/.test(hash), true);
-        const back = decodeSchedule(hash, knownBuilding, now);
-        assertEqual(back.name, "Miguel");
-        assertEqual(`${back.classes[0].course} ${back.classes[0].time} ${back.classes[0].days}`, "CS 124 10:00 1,3,5");
-        assertEqual(JSON.stringify(back.blocks[0]), '{"name":"Gym","days":[2,4],"time":"17:00","lengthMinutes":60}');
-        assertEqual(describeSchedule(back), "1 class and 1 block");
-        // A spot link and a schedule link don't get mixed up.
-        assertEqual(decodeShare(hash), null);
-      });
-
-      test("schedule links stop working after a week, and broken or tampered ones are ignored", () => {
-        const sent = Date.UTC(2026, 10, 23);
-        const hash = encodeSchedule(mySchedule, sent);
-        assertEqual(decodeSchedule(hash, knownBuilding, sent + 6 * DAY_MS).name, "Miguel");
-        assertEqual(decodeSchedule(hash, knownBuilding, sent + 8 * DAY_MS).expired, true);
-        assertEqual(decodeSchedule("#schedule=broken!!", knownBuilding, sent), null);
-        const tampered = encodeSchedule(
-          {
-            name: "",
-            classes: [{ course: "X", buildingId: "not-a-building", room: "", days: [1], time: "10:00", lengthMinutes: 50 }],
-            blocks: [{ name: "Late", days: [9], time: "25:00", lengthMinutes: 60 }],
-          },
-          sent,
-        );
-        assertEqual(decodeSchedule(tampered, knownBuilding, sent), null);
-        const noName = encodeSchedule({ ...mySchedule, name: "   " }, sent);
-        assertEqual(decodeSchedule(noName, knownBuilding, sent).name, "A friend");
+      test("only study spots can be shared; old schedule links are recognized, not opened", () => {
+        assertEqual(typeof encodeSchedule, "undefined");
+        assertEqual(typeof decodeSchedule, "undefined");
+        assertEqual(`#${OLD_SCHEDULE_LINK_PREFIX}abc`.startsWith("#schedule="), true);
       });
 
       test("location problems get a clear message that never shows a position", () => {
@@ -838,18 +805,6 @@
         assertEqual(appStorageKeys(keys).join(","), "class-routes.walks,class-routes.saved-routes,class-routes.groups");
       });
 
-      test("a times-only schedule link leaves out buildings and rooms, and still opens", () => {
-        const mine = { name: "Miguel", classes: [{ course: "CS 124", buildingId: "foellinger", room: "", days: [1, 3, 5], time: "10:00", lengthMinutes: 50 }], blocks: [] };
-        const known = (id) => id === "foellinger";
-        const hash = encodeSchedule(mine, 1000, { timesOnly: true });
-        const back = decodeSchedule(hash, known, 2000);
-        assertEqual(`${back.classes[0].course} ${back.classes[0].buildingId}`, "CS 124 null");
-        assertEqual(fromBase64Url(hash.slice("#schedule=".length)).includes("foellinger"), false); // not in the link at all
-        const when = () => "Mon";
-        assertEqual(schedulePreviewLines(mine, false, () => "Foellinger", when)[0], "CS 124 · Mon · Foellinger");
-        assertEqual(schedulePreviewLines(mine, true, () => "Foellinger", when)[0], "CS 124 · Mon");
-      });
-
       test("the app can be installed: its manifest names it, starts at the app and has icons", async () => {
         const manifest = await (await fetch("manifest.webmanifest")).json();
         assertEqual(manifest.name, "Class Routes");
@@ -859,6 +814,16 @@
         for (const icon of manifest.icons) assertEqual((await fetch(icon.src)).ok, true);
         const worker = await (await fetch("service-worker.js")).text();
         assertEqual(worker.includes('const CACHE_VERSION = "dev";'), true); // what publish-site.sh replaces
+      });
+
+      test("a QR code holds the same link as sharing, and long links are caught", () => {
+        const share = { addedSpots: [], editedHours: {}, editedFullness: { grainger: 40 }, spotReports: [], spotDetails: {} };
+        const hash = encodeShare(share);
+        assertEqual(shareLinkFor(hash, "https://mramosfonseca.github.io/class-routes/"), `https://mramosfonseca.github.io/class-routes/${hash}`);
+        assertEqual(qrFits("x".repeat(QR_MAX_LINK_LENGTH)), true);
+        assertEqual(qrFits("x".repeat(QR_MAX_LINK_LENGTH + 1)), false);
+        const report = { id: "r1", spotId: "grainger", percent: 50, day: 1, minute: 600, byYou: true };
+        assertEqual(withoutReports({ ...share, spotReports: [report] }).spotReports.length, 0);
       });
 
       test("bike path points unpack from first point plus changes", () => {

@@ -23,8 +23,8 @@
       integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="style.css?v=ed27459" />
-    <script src="theme.js?v=ed27459"></script>
+    <link rel="stylesheet" href="style.css?v=7c19a07" />
+    <script src="theme.js?v=7c19a07"></script>
   </head>
   <body>
     <header>
@@ -118,6 +118,7 @@
           <ol id="added-spot-list" class="spot-list"></ol>
           <div class="share-row">
             <button id="share-spots" type="button" class="secondary">Share my spots</button>
+            <button id="qr-spots" type="button" class="secondary">Show QR code</button>
             <p id="share-message" class="status" role="status"></p>
           </div>
         </details>
@@ -268,35 +269,6 @@
             </div>
           </form>
         </details>
-        <details id="schedule-share-details" class="week-blocks" hidden>
-          <summary>Share my schedule</summary>
-          <form id="schedule-share-form" class="add-class block-form" novalidate>
-            <p class="status">
-              Sends a link with your classes and blocks. Whoever opens it sees them on their calendar for up to
-              30 minutes; it isn't saved on their device, and the link stops working after 7 days.
-            </p>
-            <label>
-              Your first name (shown with your schedule)
-              <input id="schedule-share-name" type="text" maxlength="30" placeholder="Miguel" autocomplete="given-name" />
-            </label>
-            <label class="spot-toggle">
-              <input id="schedule-times-only" type="checkbox" />
-              Times only (leave out buildings and rooms)
-            </label>
-            <p class="status">The link will include:</p>
-            <ul id="schedule-preview" class="privacy-list status"></ul>
-            <div class="form-row">
-              <button type="submit">Share my schedule</button>
-            </div>
-            <p id="schedule-share-message" class="status" role="status"></p>
-          </form>
-        </details>
-        <div id="shared-schedule-area" hidden>
-          <div id="shared-schedule-bar" class="shared-schedule-bar" role="status" hidden>
-            <span id="shared-schedule-text"></span>
-            <button id="hide-shared-schedule" type="button" class="secondary">Hide now</button>
-          </div>
-        </div>
         <div id="week" class="week" hidden></div>
         <!-- The Record tab: timing walks and rides (record.js, gps-track.js), with
              your speed below it (it used to be its own Leaderboard tab). -->
@@ -347,32 +319,50 @@
         </form>
       </dialog>
     </main>
+    <!-- Show QR code: a share link as a code to scan in person. -->
+    <div id="qr-card" class="qr-card" role="dialog" aria-modal="true" aria-labelledby="qr-title" hidden>
+      <div class="qr-box">
+        <strong id="qr-title"></strong>
+        <div id="qr-code" class="qr-code"></div>
+        <p id="qr-what"></p>
+        <p id="qr-note" class="form-error" hidden></p>
+        <button id="qr-spots-only" type="button" class="secondary" hidden>Spots only (leave out reports)</button>
+        <p class="qr-warning">Anyone who can see this code can scan it. It closes by itself in a minute.</p>
+        <button id="qr-close" type="button">Close</button>
+      </div>
+    </div>
+    <!-- Draws QR codes for share links (Show QR code). Same integrity check as Leaflet. -->
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"
+      integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1"
+      crossorigin="anonymous"
+    ></script>
     <script
       src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"
       integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
       crossorigin="anonymous"
     ></script>
-    <script src="buildings.js?v=ed27459"></script>
-    <script src="walk-timer.js?v=ed27459"></script>
-    <script src="gps-track.js?v=ed27459"></script>
-    <script src="record.js?v=ed27459"></script>
-    <script src="buffers.js?v=ed27459"></script>
-    <script src="saved-routes.js?v=ed27459"></script>
-    <script src="study-spots.js?v=ed27459"></script>
-    <script src="added-spots.js?v=ed27459"></script>
-    <script src="friends.js?v=ed27459"></script>
-    <script src="leaderboard.js?v=ed27459"></script>
-    <script src="custom-blocks.js?v=ed27459"></script>
-    <script src="dining-halls.js?v=ed27459"></script>
-    <script src="week-view.js?v=ed27459"></script>
-    <script src="spot-reports.js?v=ed27459"></script>
-    <script src="spot-details.js?v=ed27459"></script>
-    <script src="share-links.js?v=ed27459"></script>
-    <script src="trip-planner.js?v=ed27459"></script>
-    <script src="bike-rides.js?v=ed27459"></script>
-    <script src="wheelchair.js?v=ed27459"></script>
-    <script src="bike-paths.js?v=ed27459"></script>
-    <script src="bike-map.js?v=ed27459"></script>
-    <script src="app.js?v=ed27459"></script>
+    <script src="buildings.js?v=7c19a07"></script>
+    <script src="walk-timer.js?v=7c19a07"></script>
+    <script src="gps-track.js?v=7c19a07"></script>
+    <script src="record.js?v=7c19a07"></script>
+    <script src="buffers.js?v=7c19a07"></script>
+    <script src="saved-routes.js?v=7c19a07"></script>
+    <script src="study-spots.js?v=7c19a07"></script>
+    <script src="added-spots.js?v=7c19a07"></script>
+    <script src="friends.js?v=7c19a07"></script>
+    <script src="leaderboard.js?v=7c19a07"></script>
+    <script src="custom-blocks.js?v=7c19a07"></script>
+    <script src="dining-halls.js?v=7c19a07"></script>
+    <script src="week-view.js?v=7c19a07"></script>
+    <script src="spot-reports.js?v=7c19a07"></script>
+    <script src="spot-details.js?v=7c19a07"></script>
+    <script src="share-links.js?v=7c19a07"></script>
+    <script src="trip-planner.js?v=7c19a07"></script>
+    <script src="bike-rides.js?v=7c19a07"></script>
+    <script src="wheelchair.js?v=7c19a07"></script>
+    <script src="bike-paths.js?v=7c19a07"></script>
+    <script src="bike-map.js?v=7c19a07"></script>
+    <script src="app.js?v=7c19a07"></script>
   </body>
 </html>

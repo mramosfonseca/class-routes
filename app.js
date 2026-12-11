@@ -1555,36 +1555,7 @@ function frameDay(bounds) {
   map.setView(bounds.getCenter(), zoom);
 }
 
-// The shared schedule's classes and blocks for one day, as dashed outlines in
-// the right half of the day column. They aren't buttons: there's nothing to edit.
-function sharedScheduleDayHtml(shared, day, placement) {
-  const items = [
-    ...shared.classes
-      .filter((entry) => entry.days.includes(day))
-      .map((entry) => {
-        // Times-only links leave the building out.
-        const place = entry.buildingId ? findBuilding(entry.buildingId).name : "";
-        return { entry, label: entry.course || place || "Class", place };
-      }),
-    ...shared.blocks.filter((block) => block.days.includes(day)).map((block) => ({ entry: block, label: block.name, place: "" })),
-  ];
-  const { lanes, laneCount } = assignLanes(items.map(({ entry }) => placement(entry)));
-  const laneWidth = 50 / laneCount;
-  return items
-    .map(({ entry, label, place }, index) => {
-      const { start, end, top, height } = placement(entry);
-      const when = `${formatMinutes(start)}–${formatMinutes(end)}`;
-      return (
-        `<div class="shared-event" title="${escapeHtml(shared.name)}: ${escapeHtml(label)}, ${when}${place ? `, ${escapeHtml(place)}` : ""}" ` +
-        `style="top:${top}px;height:${height}px;left:calc(${50 + lanes[index] * laneWidth}% + 2px);width:calc(${laneWidth}% - 4px)">` +
-        `<strong>${escapeHtml(label)}</strong><span>${when}</span></div>`
-      );
-    })
-    .join("");
-}
-
-// The Week view shows your own classes and blocks, plus a schedule someone
-// shared with you while it's showing.
+// The Week view shows your own classes and blocks.
 // The day the phone's Week view was last swiped to, so redrawing the week (for
 // example after an edit) doesn't jump away from where you swiped.
 let weekScrolledToDay = null;
@@ -1625,16 +1596,6 @@ function renderWeek() {
     const height = Math.max(18, ((end - start) / 60) * HOUR_HEIGHT_PX);
     return { start, end, top, height };
   };
-  // A phone that slept can fire the 30-minute timer late, so an expired shared
-  // schedule is also cleared whenever the calendar is drawn.
-  if (sharedSchedule && Date.now() >= sharedSchedule.expiresAt) {
-    sharedSchedule = null;
-    renderSharedScheduleBar();
-  }
-  // While someone's shared schedule is showing, yours takes the left half of each
-  // day and theirs the right half.
-  const shared = sharedSchedule;
-  const yourWidth = shared ? 50 : 100;
   for (const day of days) {
     html += `<div class="week-day${day === today ? " today" : ""}">`;
     // Classes and blocks share lanes, so anything that overlaps sits side by side.
@@ -1643,7 +1604,7 @@ function renderWeek() {
       ...blocksOn(blocks, day).map((entry) => ({ entry, isBlock: true })),
     ];
     const { lanes, laneCount } = assignLanes(items.map(({ entry }) => placement(entry)));
-    const laneWidth = yourWidth / laneCount;
+    const laneWidth = 100 / laneCount;
     items.forEach(({ entry, isBlock }, index) => {
       const { start, end, top, height } = placement(entry);
       const position =
@@ -1660,7 +1621,6 @@ function renderWeek() {
           `<strong>${escapeHtml(classLabel(entry))}</strong>${times}` +
           `<span>${escapeHtml(classPlace(entry))}</span></button>`;
     });
-    if (shared) html += sharedScheduleDayHtml(shared, day, placement);
     html += "</div>";
   }
   html += "</div>";
@@ -2485,7 +2445,7 @@ function setUpSpotControls() {
 const VIEWS = {
   map: { tab: "map-tab", parts: ["spot-bar", "map"] },
   list: { tab: "list-tab", parts: ["spot-bar", "map"] },
-  week: { tab: "week-tab", parts: ["block-form-details", "schedule-share-details", "shared-schedule-area", "week"] },
+  week: { tab: "week-tab", parts: ["block-form-details", "week"] },
   record: { tab: "record-tab", parts: ["record-view"] },
 };
 
@@ -2676,7 +2636,7 @@ function showShareMessage(text, isError = false) {
 // Sends a link: phones get their share menu (Messages, group chats…); elsewhere
 // the link is copied. showMessage(text, isError) reports what happened.
 async function sendLink({ hash, title, what, showMessage }) {
-  const link = `${location.origin}${location.pathname}${hash}`;
+  const link = shareLinkFor(hash, location.origin + location.pathname);
   if (navigator.share) {
     try {
       await navigator.share({ title, text: `${title}: ${what}`, url: link });
@@ -2704,74 +2664,71 @@ async function shareMySpots() {
   await sendLink({ hash: encodeShare(mine), title: "My Class Routes study spots", what: describeShare(mine), showMessage: showShareMessage });
 }
 
-// ---- Shared schedules: shown on the Week calendar for a while, never saved ----
+// ---- QR codes (see share-links.js) ----
 
-const SHARED_SCHEDULE_MINUTES = 30;
-// The schedule someone shared with you, while it's showing: { name, classes,
-// blocks, expiresAt }. Only kept in memory, so a refresh removes it.
-let sharedSchedule = null;
-let sharedScheduleTimer = null;
+const QR_SHOW_SECONDS = 60;
+let qrCloseTimer = null;
 
-function showScheduleShareMessage(text, isError = false) {
-  const message = document.getElementById("schedule-share-message");
-  message.textContent = text;
-  message.className = isError ? "form-error" : "status";
+// Shows a share link as a QR code. Map picking (adding a spot, a starting
+// point or a trip pin) is cancelled first, so only one thing is on screen.
+// onTooLong, if given, is offered as "Spots only" when the link won't fit.
+function showQrCode({ hash, title, what, onTooLong = null }) {
+  if (pendingSpot) document.getElementById("cancel-placing").click();
+  if (pickingStartingPoint) document.getElementById("start-cancel").click();
+  if (!document.getElementById("trip-pick-banner").hidden) document.getElementById("trip-pick-cancel").click();
+  const link = shareLinkFor(hash, location.origin + location.pathname);
+  const fits = qrFits(link);
+  document.getElementById("qr-title").textContent = title;
+  document.getElementById("qr-what").textContent = fits ? `Scan with a phone camera: ${what}.` : "";
+  const note = document.getElementById("qr-note");
+  note.hidden = fits;
+  note.textContent = fits ? "" : `That's too much for one QR code to scan reliably (${what}).${onTooLong ? " Try leaving out the reports." : " Share the link instead."}`;
+  const spotsOnly = document.getElementById("qr-spots-only");
+  spotsOnly.hidden = fits || !onTooLong;
+  spotsOnly.onclick = onTooLong;
+  const code = document.getElementById("qr-code");
+  if (fits && typeof qrcode === "function") {
+    const qr = qrcode(0, "M"); // the smallest size that fits, medium error correction
+    qr.addData(link);
+    qr.make();
+    code.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
+  } else {
+    code.innerHTML = fits ? `<p class="form-error">The QR code maker didn't load. Check your connection, or share the link instead.</p>` : "";
+  }
+  document.getElementById("qr-card").hidden = false;
+  clearTimeout(qrCloseTimer);
+  qrCloseTimer = setTimeout(hideQrCode, QR_SHOW_SECONDS * 1000);
 }
 
-// "Mon Wed Fri 10:00 AM–10:50 AM", for the share preview.
-function describeWhen(entry) {
-  const start = toMinutes(entry.time);
-  return `${describeDays(entry.days)} ${formatMinutes(start)}–${formatMinutes(start + entry.lengthMinutes)}`;
+function hideQrCode() {
+  clearTimeout(qrCloseTimer);
+  document.getElementById("qr-card").hidden = true;
+  document.getElementById("qr-code").innerHTML = "";
 }
 
-// The preview under Share my schedule: exactly what the link will include.
-function renderSchedulePreview() {
-  const timesOnly = document.getElementById("schedule-times-only").checked;
-  const lines = schedulePreviewLines({ classes, blocks }, timesOnly, (id) => findBuilding(id).name, describeWhen);
-  document.getElementById("schedule-preview").innerHTML =
-    lines.length === 0 ? "<li>Nothing yet: add a class or a block first.</li>" : lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
-}
-
-async function shareMySchedule(name) {
-  const mine = { name, classes, blocks };
-  if (classes.length === 0 && blocks.length === 0) {
-    showScheduleShareMessage("Nothing to share yet: add a class or a block first.", true);
+function showSpotsQr(share = { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails }) {
+  if (!hasSomethingToShare(share)) {
+    showShareMessage("Nothing to share yet: add a spot, edit a spot's hours or how full it is, or report how full it is.", true);
     return;
   }
-  const timesOnly = document.getElementById("schedule-times-only").checked;
-  await sendLink({
-    hash: encodeSchedule(mine, Date.now(), { timesOnly }),
-    title: `${name.trim() || "My"}'s class schedule`,
-    what: describeSchedule(mine),
-    showMessage: showScheduleShareMessage,
+  const hasReports = share.spotReports.length > 0;
+  showQrCode({
+    hash: encodeShare(share),
+    title: "My Class Routes study spots",
+    what: describeShare(share),
+    onTooLong: hasReports ? () => showSpotsQr(withoutReports(share)) : null,
   });
 }
 
-function renderSharedScheduleBar() {
-  const bar = document.getElementById("shared-schedule-bar");
-  bar.hidden = !sharedSchedule;
-  if (!sharedSchedule) return;
-  const until = new Date(sharedSchedule.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  document.getElementById("shared-schedule-text").textContent =
-    `Showing ${sharedSchedule.name}'s schedule (dashed outlines) · disappears at ${until} or when you refresh`;
-}
-
-function hideSharedSchedule() {
-  clearTimeout(sharedScheduleTimer);
-  sharedSchedule = null;
-  renderSharedScheduleBar();
-  renderWeek();
-}
-
-// Shows someone's schedule on your Week calendar for SHARED_SCHEDULE_MINUTES.
-function showSharedSchedule(schedule) {
-  clearTimeout(sharedScheduleTimer);
-  const minutes = SHARED_SCHEDULE_MINUTES * 60 * 1000;
-  sharedSchedule = { ...schedule, expiresAt: Date.now() + minutes };
-  sharedScheduleTimer = setTimeout(hideSharedSchedule, minutes);
-  renderSharedScheduleBar();
-  renderWeek();
-  showView("week");
+function setUpQrCodes() {
+  document.getElementById("qr-spots").addEventListener("click", () => showSpotsQr());
+  document.getElementById("qr-close").addEventListener("click", hideQrCode);
+  document.getElementById("qr-card").addEventListener("click", (event) => {
+    if (event.target.id === "qr-card") hideQrCode(); // a tap outside the box
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !document.getElementById("qr-card").hidden) hideQrCode();
+  });
 }
 
 // Takes the "#share=…" off the address so a reload doesn't ask again.
@@ -2797,32 +2754,15 @@ function showLinkBanner(text, mainLabel, onMain) {
   banner.hidden = false;
 }
 
-// If the page was opened from a schedule link, offers to show it.
-function offerSharedSchedule() {
-  const schedule = decodeSchedule(location.hash, (id) => Boolean(findBuilding(id)));
-  if (!schedule || schedule.expired) {
+// Handles a share link in the address. Only study spots can be shared; an old
+// schedule link (schedule sharing was removed) gets a short note instead.
+function handleShareLink() {
+  if (location.hash.startsWith(`#${OLD_SCHEDULE_LINK_PREFIX}`)) {
     clearShareFromAddress();
-    showView("week");
-    showScheduleShareMessage(
-      schedule?.expired
-        ? `That schedule link is more than ${SCHEDULE_LINK_DAYS} days old, so it no longer works. Ask for a new one.`
-        : "That schedule link didn't have a schedule we could read.",
-      true,
-    );
-    document.getElementById("schedule-share-details").open = true;
+    showShareMessage("Class Routes no longer shares schedules, so that schedule link can't be opened.", true);
     return;
   }
-  showLinkBanner(
-    `${schedule.name} shared their schedule with you (${describeSchedule(schedule)}). It shows on your calendar for ${SHARED_SCHEDULE_MINUTES} minutes and isn't saved.`,
-    "Show on my calendar",
-    () => showSharedSchedule(schedule),
-  );
-}
-
-// Handles a share link in the address: a schedule or study spots.
-function handleShareLink() {
-  if (location.hash.startsWith(`#${SCHEDULE_LINK_PREFIX}`)) offerSharedSchedule();
-  else offerSharedSpots();
+  offerSharedSpots();
 }
 
 // If the page was opened from a share link, offers to import it.
@@ -2928,13 +2868,7 @@ setUpStartingPoint();
 setUpRecordView();
 setUpSavedRoutes();
 setUpDeleteAllData();
-document.getElementById("schedule-times-only").addEventListener("change", renderSchedulePreview);
-document.getElementById("schedule-share-details").addEventListener("toggle", renderSchedulePreview);
-document.getElementById("schedule-share-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  shareMySchedule(document.getElementById("schedule-share-name").value);
-});
-document.getElementById("hide-shared-schedule").addEventListener("click", hideSharedSchedule);
+setUpQrCodes();
 // Turning a phone sideways (or resizing a window) can switch between the phone
 // and wide layouts, which changes how many days the Week view shows. The List
 // tab doesn't exist on wide screens (the panel is always beside the map), so
