@@ -23,8 +23,8 @@
       integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="style.css?v=07a115b" />
-    <script src="theme.js?v=07a115b"></script>
+    <link rel="stylesheet" href="style.css?v=9dce569" />
+    <script src="theme.js?v=9dce569"></script>
   </head>
   <body>
     <header>
@@ -104,6 +104,11 @@
       </section>
 
       <section class="views">
+        <div id="leave-banner" class="leave-banner" role="alert" hidden>
+          <span id="leave-text"></span>
+          <button id="leave-start" type="button">Start</button>
+          <button id="leave-dismiss" type="button" class="secondary">Dismiss</button>
+        </div>
         <p id="offline-note" class="offline-note" role="status" hidden>
           You're offline. Your classes, saved walks and recording still work; new routes and address searches need a connection.
         </p>
@@ -300,6 +305,18 @@
           <p class="status">Adds to walk and ride times and moves leave-by times in Walks. Trips with a saved route use that route's own extra time (set in its Saved routes). Recording isn't affected.</p>
           <label class="record-pick" for="record-leg">Trip</label>
           <select id="record-leg"></select>
+          <div class="reminder-row">
+            <button id="add-reminders" type="button" class="secondary">📅 Add this day's leave reminders to my calendar</button>
+            <label>
+              Alert
+              <select id="reminder-minutes">
+                <option value="5">5 min before</option>
+                <option value="10">10 min before</option>
+                <option value="15">15 min before</option>
+              </select>
+            </label>
+          </div>
+          <p id="reminder-note" class="status" role="status">Your phone's calendar reminds you even when the app is closed. While the app is open, a banner also says when to leave.</p>
           <p id="record-note" class="status"></p>
           <p class="status">📍 Location is used only from Start until you stop, and your path is kept only if you save it.</p>
           <div id="record-timer"></div>
@@ -355,29 +372,30 @@
       integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
       crossorigin="anonymous"
     ></script>
-    <script src="buildings.js?v=07a115b"></script>
-    <script src="walk-timer.js?v=07a115b"></script>
-    <script src="gps-track.js?v=07a115b"></script>
-    <script src="record.js?v=07a115b"></script>
-    <script src="buffers.js?v=07a115b"></script>
-    <script src="saved-routes.js?v=07a115b"></script>
-    <script src="study-spots.js?v=07a115b"></script>
-    <script src="added-spots.js?v=07a115b"></script>
-    <script src="friends.js?v=07a115b"></script>
-    <script src="leaderboard.js?v=07a115b"></script>
-    <script src="custom-blocks.js?v=07a115b"></script>
-    <script src="dining-halls.js?v=07a115b"></script>
-    <script src="week-view.js?v=07a115b"></script>
-    <script src="spot-reports.js?v=07a115b"></script>
-    <script src="spot-details.js?v=07a115b"></script>
-    <script src="spot-ratings.js?v=07a115b"></script>
-    <script src="share-links.js?v=07a115b"></script>
-    <script src="route-sharing.js?v=07a115b"></script>
-    <script src="trip-planner.js?v=07a115b"></script>
-    <script src="bike-rides.js?v=07a115b"></script>
-    <script src="wheelchair.js?v=07a115b"></script>
-    <script src="bike-paths.js?v=07a115b"></script>
-    <script src="bike-map.js?v=07a115b"></script>
-    <script src="app.js?v=07a115b"></script>
+    <script src="buildings.js?v=9dce569"></script>
+    <script src="walk-timer.js?v=9dce569"></script>
+    <script src="gps-track.js?v=9dce569"></script>
+    <script src="record.js?v=9dce569"></script>
+    <script src="reminders.js?v=9dce569"></script>
+    <script src="buffers.js?v=9dce569"></script>
+    <script src="saved-routes.js?v=9dce569"></script>
+    <script src="study-spots.js?v=9dce569"></script>
+    <script src="added-spots.js?v=9dce569"></script>
+    <script src="friends.js?v=9dce569"></script>
+    <script src="leaderboard.js?v=9dce569"></script>
+    <script src="custom-blocks.js?v=9dce569"></script>
+    <script src="dining-halls.js?v=9dce569"></script>
+    <script src="week-view.js?v=9dce569"></script>
+    <script src="spot-reports.js?v=9dce569"></script>
+    <script src="spot-details.js?v=9dce569"></script>
+    <script src="spot-ratings.js?v=9dce569"></script>
+    <script src="share-links.js?v=9dce569"></script>
+    <script src="route-sharing.js?v=9dce569"></script>
+    <script src="trip-planner.js?v=9dce569"></script>
+    <script src="bike-rides.js?v=9dce569"></script>
+    <script src="wheelchair.js?v=9dce569"></script>
+    <script src="bike-paths.js?v=9dce569"></script>
+    <script src="bike-map.js?v=9dce569"></script>
+    <script src="app.js?v=9dce569"></script>
   </body>
 </html>

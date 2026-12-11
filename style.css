@@ -1173,6 +1173,42 @@ button.close-x {
   color: #475569;
 }
 
+/* "Leave now" banner (while the app is open) and the calendar reminders row. */
+.leave-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.leave-banner[hidden] {
+  display: none;
+}
+
+.leave-banner span {
+  flex: 1;
+  min-width: 12em;
+}
+
+.leave-banner button {
+  background: #ffffff;
+  color: #13294b;
+  border-color: #ffffff;
+}
+
+.reminder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* Shown while offline, above the tabs. */
 .offline-note {
   margin: 0;

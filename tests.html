@@ -13,29 +13,30 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=07a115b"></script>
-    <script src="gps-track.js?v=07a115b"></script>
-    <script src="record.js?v=07a115b"></script>
-    <script src="buffers.js?v=07a115b"></script>
-    <script src="saved-routes.js?v=07a115b"></script>
-    <script src="study-spots.js?v=07a115b"></script>
-    <script src="added-spots.js?v=07a115b"></script>
-    <script src="buildings.js?v=07a115b"></script>
-    <script src="friends.js?v=07a115b"></script>
-    <script src="leaderboard.js?v=07a115b"></script>
-    <script src="custom-blocks.js?v=07a115b"></script>
-    <script src="dining-halls.js?v=07a115b"></script>
-    <script src="week-view.js?v=07a115b"></script>
-    <script src="spot-reports.js?v=07a115b"></script>
-    <script src="spot-details.js?v=07a115b"></script>
-    <script src="spot-ratings.js?v=07a115b"></script>
-    <script src="share-links.js?v=07a115b"></script>
-    <script src="route-sharing.js?v=07a115b"></script>
-    <script src="trip-planner.js?v=07a115b"></script>
-    <script src="bike-rides.js?v=07a115b"></script>
-    <script src="wheelchair.js?v=07a115b"></script>
-    <script src="bike-paths.js?v=07a115b"></script>
-    <script src="bike-map.js?v=07a115b"></script>
+    <script src="walk-timer.js?v=9dce569"></script>
+    <script src="gps-track.js?v=9dce569"></script>
+    <script src="record.js?v=9dce569"></script>
+    <script src="reminders.js?v=9dce569"></script>
+    <script src="buffers.js?v=9dce569"></script>
+    <script src="saved-routes.js?v=9dce569"></script>
+    <script src="study-spots.js?v=9dce569"></script>
+    <script src="added-spots.js?v=9dce569"></script>
+    <script src="buildings.js?v=9dce569"></script>
+    <script src="friends.js?v=9dce569"></script>
+    <script src="leaderboard.js?v=9dce569"></script>
+    <script src="custom-blocks.js?v=9dce569"></script>
+    <script src="dining-halls.js?v=9dce569"></script>
+    <script src="week-view.js?v=9dce569"></script>
+    <script src="spot-reports.js?v=9dce569"></script>
+    <script src="spot-details.js?v=9dce569"></script>
+    <script src="spot-ratings.js?v=9dce569"></script>
+    <script src="share-links.js?v=9dce569"></script>
+    <script src="route-sharing.js?v=9dce569"></script>
+    <script src="trip-planner.js?v=9dce569"></script>
+    <script src="bike-rides.js?v=9dce569"></script>
+    <script src="wheelchair.js?v=9dce569"></script>
+    <script src="bike-paths.js?v=9dce569"></script>
+    <script src="bike-map.js?v=9dce569"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -922,6 +923,23 @@
         assertEqual(`${routes["walk:a>b"].best.extraMinutes} ${routes["walk:a>b"].previous.extraMinutes}`, "2 15"); // delays move with routes
         const shared = decodeRoutesShare(encodeRoutesShare("walk:siebel>altgeld", [routes["walk:a>b"].previous]))[0];
         assertEqual(shared.routes[0].extraMinutes, 15);
+      });
+
+      test("leave reminders become calendar events with an alert, and the banner shows once in its window", () => {
+        const items = [{ label: "MATH 241, Altgeld Hall", leaveBy: 10 * 60 + 47, travel: "6 min walk; 2 min extra" }];
+        const ics = remindersIcs(items, new Date(2026, 11, 14), 10, new Date(2026, 11, 11, 9, 0));
+        assertEqual(ics.includes("DTSTART:20261214T104700"), true);
+        assertEqual(ics.includes("TRIGGER:-PT10M"), true);
+        assertEqual(ics.includes("SUMMARY:Leave for MATH 241\\, Altgeld Hall"), true); // commas escaped
+        assertEqual(ics.includes("DESCRIPTION:6 min walk\\; 2 min extra"), true);
+        assertEqual((ics.match(/BEGIN:VEVENT/g) || []).length, 1);
+        const shown = new Set();
+        assertEqual(dueReminder(items, 10 * 60 + 40, 5, shown), null); // too early
+        assertEqual(dueReminder(items, 10 * 60 + 43, 5, shown).label, "MATH 241, Altgeld Hall");
+        shown.add("MATH 241, Altgeld Hall");
+        assertEqual(dueReminder(items, 10 * 60 + 44, 5, shown), null); // only once
+        assertEqual(parseReminderMinutes("10"), 10);
+        assertEqual(parseReminderMinutes("7"), 5);
       });
 
       test("bike path points unpack from first point plus changes", () => {

@@ -1078,6 +1078,100 @@ function setUpSavedRoutes() {
   });
 }
 
+// ---- Leave reminders (see reminders.js) ----
+
+const REMINDER_MINUTES_STORAGE_KEY = "class-routes.reminder-minutes";
+let reminderMinutes = loadSaved(REMINDER_MINUTES_STORAGE_KEY, parseReminderMinutes);
+// Banners already shown, as "date|label", so each shows once a day.
+const shownReminders = new Set();
+
+// The picked day's leave-by times, for reminders: every trip to a class
+// (not the walk back to your starting point), with its extra time.
+function reminderItems() {
+  return recordLegs
+    .filter((leg) => !leg.to.isStartingPoint)
+    .map((leg) => {
+      const { extra } = legBuffer(leg.from, leg.to, leg.mode);
+      const travelMinutes = leg.minutes + extra;
+      const roomMinutes = leg.to.room ? MINUTES_FROM_ENTRANCE_TO_ROOM : 0;
+      const how = { bike: "by bike", wheelchair: "by wheelchair" }[leg.mode] ?? "walk";
+      return {
+        leg,
+        label: `${classLabel(leg.to)}, ${classPlace(leg.to)}`,
+        leaveBy: toMinutes(leg.to.time) - travelMinutes - roomMinutes,
+        travel: `${travelMinutes} min ${how} from ${classPlace(leg.from)}${extra ? ` (includes ${extra} min extra)` : ""}`,
+      };
+    });
+}
+
+// The date of the day picked above: today, or that weekday later this week.
+function dateForSelectedDay() {
+  const date = new Date();
+  date.setDate(date.getDate() + ((selectedDay - date.getDay() + 7) % 7));
+  return date;
+}
+
+// Downloads a calendar file with this day's leave reminders.
+function downloadReminders() {
+  const note = document.getElementById("reminder-note");
+  const items = reminderItems();
+  if (items.length === 0) {
+    note.textContent = `No trips to classes on ${DAY_LONG[selectedDay]}, so there's nothing to remind you about.`;
+    return;
+  }
+  const date = dateForSelectedDay();
+  const file = new Blob([remindersIcs(items, date, reminderMinutes)], { type: "text/calendar" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = `class-routes-${DAY_LONG[selectedDay].toLowerCase()}.ics`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  note.textContent =
+    `Saved ${items.length} reminder${items.length === 1 ? "" : "s"} for ${date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}. ` +
+    "Open the file to add them to your calendar. If your classes or extra time change, add them again.";
+}
+
+// While the app is open: a banner when it's nearly time to leave for a class today.
+function checkLeaveReminder() {
+  const now = new Date();
+  if (selectedDay !== now.getDay()) return;
+  const today = now.toDateString();
+  const shown = new Set([...shownReminders].filter((key) => key.startsWith(today)).map((key) => key.slice(today.length + 1)));
+  const item = dueReminder(reminderItems(), now.getHours() * 60 + now.getMinutes(), reminderMinutes, shown);
+  if (!item) return;
+  shownReminders.add(`${today}|${item.label}`);
+  const minutesLeft = item.leaveBy - (now.getHours() * 60 + now.getMinutes());
+  document.getElementById("leave-text").textContent =
+    minutesLeft > 0 ? `Leave in ${minutesLeft} min for ${item.label}: ${item.travel}.` : `Time to leave for ${item.label}: ${item.travel}.`;
+  const banner = document.getElementById("leave-banner");
+  banner.hidden = false;
+  document.getElementById("leave-start").onclick = () => {
+    banner.hidden = true;
+    const index = recordLegs.indexOf(item.leg);
+    if (!recordRunning && index !== -1) {
+      document.getElementById("record-leg").value = String(index);
+      recordPickedLabel = legLabel(item.leg);
+      buildRecordTimer();
+    }
+    showView("record");
+  };
+}
+
+function setUpLeaveReminders() {
+  const minutes = document.getElementById("reminder-minutes");
+  minutes.value = String(reminderMinutes);
+  minutes.addEventListener("change", () => {
+    reminderMinutes = parseReminderMinutes(minutes.value);
+    saveToStorage(REMINDER_MINUTES_STORAGE_KEY, reminderMinutes);
+  });
+  document.getElementById("add-reminders").addEventListener("click", downloadReminders);
+  document.getElementById("leave-dismiss").addEventListener("click", () => {
+    document.getElementById("leave-banner").hidden = true;
+  });
+  setInterval(checkLeaveReminder, 30 * 1000);
+  setTimeout(checkLeaveReminder, 3000); // once the day's routes have loaded
+}
+
 // ---- Record tab (see record.js and gps-track.js) ----
 
 // Today's legs, for picking what to record: { from, to, mode, meters, minutes }.
@@ -3116,6 +3210,7 @@ setUpSavedRoutes();
 setUpDeleteAllData();
 setUpQrCodes();
 setUpRatings();
+setUpLeaveReminders();
 document.getElementById("ask-routes").addEventListener("click", askForRoutes);
 // Turning a phone sideways (or resizing a window) can switch between the phone
 // and wide layouts, which changes how many days the Week view shows. The List
