@@ -621,6 +621,26 @@ button.remove {
   height: 18px;
 }
 
+/* Bike mode's legend items: a short sample of each line style. */
+.bike-line {
+  display: inline-block;
+  width: 18px;
+  border-top: 3px solid #c026d3;
+}
+
+.bike-line.dashed {
+  border-top-style: dashed;
+}
+
+.bike-line.dots {
+  border-top: 4px dotted #d97706;
+}
+
+.bike-legend[hidden],
+.bike-paths-hint[hidden] {
+  display: none;
+}
+
 .bike-paths-hint {
   font-weight: normal;
   color: var(--muted);
@@ -1009,6 +1029,13 @@ button.close-x {
   outline: 2px solid var(--accent);
 }
 
+/* Study spot and A place to get food, side by side in the add-a-spot form. */
+.add-spot-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
 /* Started far from where a class trip begins: record it as a free trip? */
 .start-warning {
   flex-basis: 100%;
@@ -1040,6 +1067,39 @@ button.close-x {
 .saved-route-row {
   align-items: center;
   margin-top: 4px;
+}
+
+/* Star ratings in a spot's popup. */
+.spot-rating {
+  margin: 6px 0;
+}
+
+.star-row {
+  display: flex;
+  gap: 2px;
+}
+
+.star-row .star {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.star-row .star.on {
+  color: #ca8a04;
+}
+
+/* Sort choice in the Spots tab. */
+.spot-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
 }
 
 /* Show QR code: a card over everything. The code stays dark on white in

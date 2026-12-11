@@ -23,8 +23,8 @@
       integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="style.css?v=7c19a07" />
-    <script src="theme.js?v=7c19a07"></script>
+    <link rel="stylesheet" href="style.css?v=e2cebc6" />
+    <script src="theme.js?v=e2cebc6"></script>
   </head>
   <body>
     <header>
@@ -100,28 +100,6 @@
           <ol id="leg-list" class="leg-list"></ol>
         </details>
 
-        <details class="panel-section" data-section="spots" open>
-          <summary><h2>Study spots</h2></summary>
-          <p id="spot-summary" class="status" role="status"></p>
-          <div class="spot-filters" role="group" aria-label="Filter study spots">
-            <button type="button" class="chip" data-filter="openOnly" aria-pressed="true">Open only</button>
-            <button type="button" class="chip" data-filter="quiet" aria-pressed="false">Quiet</button>
-            <button type="button" class="chip" data-filter="outlets" aria-pressed="false">Outlets</button>
-            <button type="button" class="chip" data-filter="food" aria-pressed="false" title="Only places where you can get food">Food</button>
-          </div>
-          <ol id="spot-list" class="spot-list"></ol>
-        </details>
-
-
-        <details class="panel-section" data-section="added-spots" open>
-          <summary><h2>Spots you added</h2></summary>
-          <ol id="added-spot-list" class="spot-list"></ol>
-          <div class="share-row">
-            <button id="share-spots" type="button" class="secondary">Share my spots</button>
-            <button id="qr-spots" type="button" class="secondary">Show QR code</button>
-            <p id="share-message" class="status" role="status"></p>
-          </div>
-        </details>
       </section>
 
       <section class="views">
@@ -133,6 +111,7 @@
           <button id="map-tab" class="view-tab" role="tab" aria-selected="true">Map</button>
           <button id="list-tab" class="view-tab phone-only" role="tab" aria-selected="false">Study/Routes</button>
           <button id="week-tab" class="view-tab" role="tab" aria-selected="false">Week</button>
+          <button id="spots-tab" class="view-tab" role="tab" aria-selected="false">Spots</button>
           <button id="record-tab" class="view-tab" role="tab" aria-selected="false">Record</button>
         </div>
         <div id="spot-bar" class="spot-bar">
@@ -150,11 +129,6 @@
               <option value="wheelchair">♿ Wheelchair</option>
             </select>
           </label>
-          <label class="spot-toggle" title="Bike paths and lanes from OpenStreetMap: solid fuchsia lines are paths away from traffic, dashed fuchsia lines are lanes on a street, amber dots are walkways where you must walk your bike">
-            <input id="show-bike-paths" type="checkbox" />
-            🚲 Bike paths
-            <span id="bike-paths-hint" class="bike-paths-hint" hidden>(zoom in to see)</span>
-          </label>
           <button id="trip-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="trip-panel" title="Type two places to see the walking or biking time between them">
             ⏱ Time between two points
           </button>
@@ -164,7 +138,7 @@
         <!-- Moved into the map's top-right corner by app.js when the page loads. -->
         <div id="add-spot-control" class="add-spot-control">
           <button id="add-spot-toggle" type="button" aria-expanded="false" aria-controls="add-spot-form" title="Add your own study spot by tapping its location on the map">
-            + Add a study spot
+            + Add a spot
           </button>
           <form id="add-spot-form" class="add-spot-form" novalidate hidden>
             <div class="add-spot-head">
@@ -175,10 +149,16 @@
               Name
               <input id="new-spot-name" type="text" maxlength="40" placeholder="DCL second floor" />
             </label>
-            <label class="spot-toggle">
-              <input id="new-spot-food" type="checkbox" />
-              A place to get food
-            </label>
+            <div class="add-spot-kinds">
+              <label class="spot-toggle">
+                <input id="new-spot-study" type="checkbox" checked />
+                Study spot
+              </label>
+              <label class="spot-toggle">
+                <input id="new-spot-food" type="checkbox" />
+                A place to get food
+              </label>
+            </div>
             <p class="status">After you place it, set how full it is from its popup.</p>
             <p id="spot-form-message" class="status" role="status"></p>
             <button id="place-spot" type="submit">Place it on the map</button>
@@ -270,6 +250,38 @@
           </form>
         </details>
         <div id="week" class="week" hidden></div>
+        <!-- The Spots tab: study spots with their filters, and spots you added. -->
+        <div id="spots-view" class="leaderboard-view spots-view" hidden>
+        <details class="panel-section" data-section="spots" open>
+          <summary><h2>Study spots</h2></summary>
+          <p id="spot-summary" class="status" role="status"></p>
+          <div class="spot-filters" role="group" aria-label="Filter study spots">
+            <button type="button" class="chip" data-filter="openOnly" aria-pressed="true">Open only</button>
+            <button type="button" class="chip" data-filter="quiet" aria-pressed="false">Quiet</button>
+            <button type="button" class="chip" data-filter="outlets" aria-pressed="false">Outlets</button>
+            <button type="button" class="chip" data-filter="food" aria-pressed="false" title="Only places where you can get food">Food</button>
+          </div>
+          <label class="spot-sort">
+            Sort
+            <select id="spot-sort">
+              <option value="room">Most room</option>
+              <option value="rating">Rating</option>
+            </select>
+          </label>
+          <ol id="spot-list" class="spot-list"></ol>
+        </details>
+
+
+        <details class="panel-section" data-section="added-spots" open>
+          <summary><h2>Spots you added</h2></summary>
+          <ol id="added-spot-list" class="spot-list"></ol>
+          <div class="share-row">
+            <button id="share-spots" type="button" class="secondary">Share my spots</button>
+            <button id="qr-spots" type="button" class="secondary">Show QR code</button>
+            <p id="share-message" class="status" role="status"></p>
+          </div>
+        </details>
+        </div>
         <!-- The Record tab: timing walks and rides (record.js, gps-track.js), with
              your speed below it (it used to be its own Leaderboard tab). -->
         <div id="record-view" class="leaderboard-view" hidden>
@@ -306,7 +318,7 @@
             <li><strong>Address search</strong> (Nominatim): what you type in Time between two points.</li>
             <li><strong>Leaflet</strong> (the map library, from cdnjs): that the page was opened.</li>
           </ul>
-          <p class="status">Share links include only what you choose to share. Your location is used only while recording.</p>
+          <p class="status">Share links include only what you choose to share; ratings you share are anonymous. Your location is used only while recording.</p>
           <button id="delete-all-data" type="button" class="danger">Delete all my data</button>
           <p id="delete-data-note" class="status" role="status"></p>
         </div>
@@ -342,27 +354,28 @@
       integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO"
       crossorigin="anonymous"
     ></script>
-    <script src="buildings.js?v=7c19a07"></script>
-    <script src="walk-timer.js?v=7c19a07"></script>
-    <script src="gps-track.js?v=7c19a07"></script>
-    <script src="record.js?v=7c19a07"></script>
-    <script src="buffers.js?v=7c19a07"></script>
-    <script src="saved-routes.js?v=7c19a07"></script>
-    <script src="study-spots.js?v=7c19a07"></script>
-    <script src="added-spots.js?v=7c19a07"></script>
-    <script src="friends.js?v=7c19a07"></script>
-    <script src="leaderboard.js?v=7c19a07"></script>
-    <script src="custom-blocks.js?v=7c19a07"></script>
-    <script src="dining-halls.js?v=7c19a07"></script>
-    <script src="week-view.js?v=7c19a07"></script>
-    <script src="spot-reports.js?v=7c19a07"></script>
-    <script src="spot-details.js?v=7c19a07"></script>
-    <script src="share-links.js?v=7c19a07"></script>
-    <script src="trip-planner.js?v=7c19a07"></script>
-    <script src="bike-rides.js?v=7c19a07"></script>
-    <script src="wheelchair.js?v=7c19a07"></script>
-    <script src="bike-paths.js?v=7c19a07"></script>
-    <script src="bike-map.js?v=7c19a07"></script>
-    <script src="app.js?v=7c19a07"></script>
+    <script src="buildings.js?v=e2cebc6"></script>
+    <script src="walk-timer.js?v=e2cebc6"></script>
+    <script src="gps-track.js?v=e2cebc6"></script>
+    <script src="record.js?v=e2cebc6"></script>
+    <script src="buffers.js?v=e2cebc6"></script>
+    <script src="saved-routes.js?v=e2cebc6"></script>
+    <script src="study-spots.js?v=e2cebc6"></script>
+    <script src="added-spots.js?v=e2cebc6"></script>
+    <script src="friends.js?v=e2cebc6"></script>
+    <script src="leaderboard.js?v=e2cebc6"></script>
+    <script src="custom-blocks.js?v=e2cebc6"></script>
+    <script src="dining-halls.js?v=e2cebc6"></script>
+    <script src="week-view.js?v=e2cebc6"></script>
+    <script src="spot-reports.js?v=e2cebc6"></script>
+    <script src="spot-details.js?v=e2cebc6"></script>
+    <script src="spot-ratings.js?v=e2cebc6"></script>
+    <script src="share-links.js?v=e2cebc6"></script>
+    <script src="trip-planner.js?v=e2cebc6"></script>
+    <script src="bike-rides.js?v=e2cebc6"></script>
+    <script src="wheelchair.js?v=e2cebc6"></script>
+    <script src="bike-paths.js?v=e2cebc6"></script>
+    <script src="bike-map.js?v=e2cebc6"></script>
+    <script src="app.js?v=e2cebc6"></script>
   </body>
 </html>

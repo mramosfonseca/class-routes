@@ -26,9 +26,10 @@ function fromBase64Url(encoded) {
 }
 
 // Whether there's anything worth sharing.
-function hasSomethingToShare({ addedSpots, editedHours, editedFullness, spotReports = [], spotDetails = {} }) {
+function hasSomethingToShare({ addedSpots, editedHours, editedFullness, spotReports = [], spotDetails = {}, spotRatings = [] }) {
   return (
     addedSpots.length > 0 ||
+    spotRatings.some((rating) => rating.from === "you") ||
     Object.keys(editedHours).length > 0 ||
     Object.keys(editedFullness).length > 0 ||
     spotReports.length > 0 ||
@@ -37,16 +38,20 @@ function hasSomethingToShare({ addedSpots, editedHours, editedFullness, spotRepo
 }
 
 // The "#share=…" part of a link for this spot data.
-function encodeShare({ addedSpots, editedHours, editedFullness, spotReports = [], spotDetails = {} }) {
-  // Reports and details were added later; links without them still open the same way.
+// sharerId is this device's anonymous id, sent with your ratings so friends
+// can tell your newer rating from your older one.
+function encodeShare({ addedSpots, editedHours, editedFullness, spotReports = [], spotDetails = {}, spotRatings = [], sharerId = null }) {
+  // Reports, details and ratings were added later; links without them still open the same way.
   const payload = { version: 1, addedSpots, editedHours, editedFullness, reports: packReports(spotReports), details: spotDetails };
+  const ratings = packRatings(spotRatings);
+  if (ratings.length > 0 && sharerId) Object.assign(payload, { rater: sharerId, ratings });
   return `#${SHARE_LINK_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
 }
 
 // Reads the spot data from a link's "#share=…" part, or returns null if there
 // isn't one or it's broken. Everything is checked the same way as data saved on
 // this device, so a tampered link can't put bad data on someone's map.
-function decodeShare(hash) {
+function decodeShare(hash, now = Date.now()) {
   const text = String(hash ?? "").replace(/^#/, "");
   if (!text.startsWith(SHARE_LINK_PREFIX)) return null;
   let payload;
@@ -63,8 +68,11 @@ function decodeShare(hash) {
     editedFullness: firstEntries(parseSpotFullness(JSON.stringify(payload.editedFullness ?? {}))),
     spotReports: unpackReports(payload.reports),
     spotDetails: firstEntries(parseSpotDetails(JSON.stringify(payload.details ?? {}))),
+    // Received ratings count as the sender's (from: their sharer id).
+    spotRatings: unpackRatings(payload.ratings, payload.rater, now),
   };
-  return hasSomethingToShare(shared) ? shared : null;
+  const hasRatings = shared.spotRatings.length > 0;
+  return hasSomethingToShare(shared) || hasRatings ? shared : null;
 }
 
 // Two spots with the same name this close together are the same place, even if
@@ -111,6 +119,9 @@ function mergeShared(mine, shared, measure) {
   }
   const yourId = (spotId) => yourIdFor.get(spotId) ?? spotId;
   const reports = mergeReports(mine.spotReports ?? [], shared.spotReports ?? [], yourId);
+  // Your own ratings coming back in your own link are skipped.
+  const fromOthers = (shared.spotRatings ?? []).filter((rating) => rating.from !== mine.sharerId);
+  const ratings = mergeRatings(mine.spotRatings ?? [], fromOthers, yourId);
   // Shared details replace yours for those spots, like hours do.
   const details = { ...(mine.spotDetails ?? {}) };
   for (const [spotId, spotDetails] of Object.entries(sharedDetails)) details[yourId(spotId)] = spotDetails;
@@ -121,12 +132,14 @@ function mergeShared(mine, shared, measure) {
       editedFullness: { ...mine.editedFullness, ...shared.editedFullness },
       spotReports: reports.reports,
       spotDetails: details,
+      spotRatings: ratings.ratings,
     },
     summary: {
       added: newSpots.length,
       alreadyOnMap: shared.addedSpots.length - newSpots.length,
       edited: editedSpots.size,
       reports: reports.added,
+      ratings: ratings.added,
     },
   };
 }
@@ -151,9 +164,10 @@ function qrFits(link) {
   return link.length <= QR_MAX_LINK_LENGTH;
 }
 
-// A spot share without its "how full" reports, to make a QR code small enough.
+// A spot share without its "how full" reports and ratings, to make a QR code
+// small enough.
 function withoutReports(share) {
-  return { ...share, spotReports: [] };
+  return { ...share, spotReports: [], spotRatings: [] };
 }
 
 // ["a", "b", "c"] → "a, b and c".
@@ -178,5 +192,7 @@ function describeShare(shared, newSpotCount = null) {
   if (edited > 0) parts.push(`edits for ${edited} spot${edited === 1 ? "" : "s"}`);
   const reports = shared.spotReports?.length ?? 0;
   if (reports > 0) parts.push(`${reports} "how full" report${reports === 1 ? "" : "s"}`);
+  const ratings = shared.spotRatings?.length ?? 0;
+  if (ratings > 0) parts.push(`${ratings} rating${ratings === 1 ? "" : "s"}`);
   return namesInList(parts);
 }

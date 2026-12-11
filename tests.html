@@ -13,27 +13,28 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=7c19a07"></script>
-    <script src="gps-track.js?v=7c19a07"></script>
-    <script src="record.js?v=7c19a07"></script>
-    <script src="buffers.js?v=7c19a07"></script>
-    <script src="saved-routes.js?v=7c19a07"></script>
-    <script src="study-spots.js?v=7c19a07"></script>
-    <script src="added-spots.js?v=7c19a07"></script>
-    <script src="buildings.js?v=7c19a07"></script>
-    <script src="friends.js?v=7c19a07"></script>
-    <script src="leaderboard.js?v=7c19a07"></script>
-    <script src="custom-blocks.js?v=7c19a07"></script>
-    <script src="dining-halls.js?v=7c19a07"></script>
-    <script src="week-view.js?v=7c19a07"></script>
-    <script src="spot-reports.js?v=7c19a07"></script>
-    <script src="spot-details.js?v=7c19a07"></script>
-    <script src="share-links.js?v=7c19a07"></script>
-    <script src="trip-planner.js?v=7c19a07"></script>
-    <script src="bike-rides.js?v=7c19a07"></script>
-    <script src="wheelchair.js?v=7c19a07"></script>
-    <script src="bike-paths.js?v=7c19a07"></script>
-    <script src="bike-map.js?v=7c19a07"></script>
+    <script src="walk-timer.js?v=e2cebc6"></script>
+    <script src="gps-track.js?v=e2cebc6"></script>
+    <script src="record.js?v=e2cebc6"></script>
+    <script src="buffers.js?v=e2cebc6"></script>
+    <script src="saved-routes.js?v=e2cebc6"></script>
+    <script src="study-spots.js?v=e2cebc6"></script>
+    <script src="added-spots.js?v=e2cebc6"></script>
+    <script src="buildings.js?v=e2cebc6"></script>
+    <script src="friends.js?v=e2cebc6"></script>
+    <script src="leaderboard.js?v=e2cebc6"></script>
+    <script src="custom-blocks.js?v=e2cebc6"></script>
+    <script src="dining-halls.js?v=e2cebc6"></script>
+    <script src="week-view.js?v=e2cebc6"></script>
+    <script src="spot-reports.js?v=e2cebc6"></script>
+    <script src="spot-details.js?v=e2cebc6"></script>
+    <script src="spot-ratings.js?v=e2cebc6"></script>
+    <script src="share-links.js?v=e2cebc6"></script>
+    <script src="trip-planner.js?v=e2cebc6"></script>
+    <script src="bike-rides.js?v=e2cebc6"></script>
+    <script src="wheelchair.js?v=e2cebc6"></script>
+    <script src="bike-paths.js?v=e2cebc6"></script>
+    <script src="bike-map.js?v=e2cebc6"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -515,7 +516,7 @@
         };
         const newSpot = { ...sharedSpot, id: "added-new", name: "New spot" };
         const { merged, summary } = mergeShared(mine, { ...sampleShare, addedSpots: [sharedSpot, newSpot] }, metersBetween);
-        assertEqual(JSON.stringify(summary), '{"added":1,"alreadyOnMap":1,"edited":2,"reports":0}');
+        assertEqual(JSON.stringify(summary), '{"added":1,"alreadyOnMap":1,"edited":2,"reports":0,"ratings":0}');
         // Your copy of the spot you already had keeps your 90%, not the link's 40%.
         assertEqual(merged.addedSpots.map((spot) => `${spot.id}:${spot.percentFull}`).join(","), "added-1:90,added-mine:40,added-new:40");
         assertEqual(merged.editedHours.grainger.open, 9); // the shared hours replace yours for that spot
@@ -763,6 +764,8 @@
         assertEqual(parseAddedSpots(JSON.stringify([spot]))[0].food, true);
         const older = { id: "added-2", name: "Old spot", percentFull: 40, lat: 40.11, lng: -88.23 };
         assertEqual(parseAddedSpots(JSON.stringify([older]))[0].food, false); // saved before the choice existed
+        assertEqual(parseAddedSpots(JSON.stringify([older]))[0].study, true); // older spots were all study spots
+        assertEqual(parseAddedSpots(JSON.stringify([{ ...spot, study: false }]))[0].study, false); // a food-only place
         const shared = decodeShare(encodeShare({ addedSpots: [spot], editedHours: {}, editedFullness: {} }));
         assertEqual(shared.addedSpots[0].food, true);
         // Built-in spots: food means you can get food there, not just that eating is allowed.
@@ -824,6 +827,59 @@
         assertEqual(qrFits("x".repeat(QR_MAX_LINK_LENGTH + 1)), false);
         const report = { id: "r1", spotId: "grainger", percent: 50, day: 1, minute: 600, byYou: true };
         assertEqual(withoutReports({ ...share, spotReports: [report] }).spotReports.length, 0);
+      });
+
+      test("your rating for a spot is one value you can change or clear", () => {
+        let ratings = rateSpot([], "grainger", 4, 1000);
+        ratings = rateSpot(ratings, "grainger", 5, 2000); // changes it, not a second rating
+        assertEqual(`${ratings.length} ${yourRating(ratings, "grainger")}`, "1 5");
+        assertEqual(rateSpot(ratings, "grainger", 9, 3000).length, 1); // 9 stars is refused
+        assertEqual(rateSpot(ratings, "grainger", null).length, 0); // cleared
+        assertEqual(describeRating(ratingSummary([], "grainger"), null), "Not rated yet");
+      });
+
+      test("shared ratings: one per friend per spot, newest wins, and importing twice adds nothing", () => {
+        const mine = rateSpot([], "grainger", 5, 1000);
+        const fromFriend = unpackRatings([["grainger", 3, 2000], ["ugl", 4, 2000]], "friend1234", 5000);
+        let merged = mergeRatings(mine, fromFriend);
+        assertEqual(merged.added, 2);
+        merged = mergeRatings(merged.ratings, fromFriend);
+        assertEqual(merged.added, 0); // the same link again
+        const newer = unpackRatings([["grainger", 1, 3000]], "friend1234", 6000);
+        merged = mergeRatings(merged.ratings, newer);
+        assertEqual(`${merged.added} ${ratingSummary(merged.ratings, "grainger").count}`, "1 2"); // replaced, still 2 raters
+        assertEqual(describeRating(ratingSummary(merged.ratings, "grainger"), 5), "★ 3.0 from 2 ratings · yours: ★★★★★");
+        assertEqual(unpackRatings([["grainger", 4, 1]], "Not A Valid Id!", 1).length, 0);
+      });
+
+      test("remove last received rating takes away only the newest one you received", () => {
+        let ratings = rateSpot([], "grainger", 5, 1000);
+        ratings = mergeRatings(ratings, unpackRatings([["grainger", 2, 2000]], "aaaaaa1", 3000)).ratings;
+        ratings = mergeRatings(ratings, unpackRatings([["grainger", 4, 2000]], "bbbbbb2", 4000)).ratings;
+        const last = lastReceivedRating(ratings, "grainger");
+        assertEqual(`${last.from} ${last.stars}`, "bbbbbb2 4");
+        ratings = withoutRating(ratings, last);
+        assertEqual(ratings.map((r) => r.from).sort().join(","), "aaaaaa1,you");
+      });
+
+      test("ratings travel in share links: only your own, with an anonymous id", () => {
+        let ratings = rateSpot([], "grainger", 5, 1000);
+        ratings = mergeRatings(ratings, unpackRatings([["ugl", 2, 2000]], "friend1234", 3000)).ratings;
+        const hash = encodeShare({ addedSpots: [], editedHours: {}, editedFullness: {}, spotRatings: ratings, sharerId: "me12345678" });
+        const shared = decodeShare(hash, 9000);
+        assertEqual(shared.spotRatings.map((r) => `${r.spotId}:${r.stars}:${r.from}`).join(","), "grainger:5:me12345678");
+        // Importing your own link adds nothing; a friend importing it adds your rating.
+        assertEqual(mergeShared({ addedSpots: [], editedHours: {}, editedFullness: {}, spotRatings: ratings, sharerId: "me12345678" }, shared, metersBetween).summary.ratings, 0);
+        assertEqual(mergeShared({ addedSpots: [], editedHours: {}, editedFullness: {}, spotRatings: [], sharerId: "other999" }, shared, metersBetween).summary.ratings, 1);
+        assertEqual(withoutReports(shared).spotRatings.length, 0);
+        assertEqual(newSharerId(() => 0.5).length, 10);
+      });
+
+      test("spots sort by rating: highest first, unrated last", () => {
+        const order = [{ average: null, count: 0 }, { average: 3, count: 1 }, { average: 4.5, count: 2 }, { average: 4.5, count: 5 }]
+          .sort(compareByRating)
+          .map((s) => `${s.average}/${s.count}`);
+        assertEqual(order.join(" "), "4.5/5 4.5/2 3/1 null/0");
       });
 
       test("bike path points unpack from first point plus changes", () => {

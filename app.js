@@ -13,6 +13,9 @@ const TRAVEL_MODE_STORAGE_KEY = "class-routes.travel-mode";
 const TRAVEL_BUFFER_STORAGE_KEY = "class-routes.extra-minutes";
 const STARTING_POINT_STORAGE_KEY = "class-routes.starting-point";
 const SPOT_REPORTS_STORAGE_KEY = "class-routes.spot-reports";
+const SPOT_RATINGS_STORAGE_KEY = "class-routes.spot-ratings";
+const SHARER_ID_STORAGE_KEY = "class-routes.sharer-id";
+const SPOT_SORT_STORAGE_KEY = "class-routes.spot-sort";
 const MINUTES_FROM_ENTRANCE_TO_ROOM = 2;
 const HOUR_HEIGHT_PX = 48;
 const FIRST_VISIBLE_HOUR = 8;
@@ -84,6 +87,12 @@ applySpotFullness(editedFullness);
 // "How full is it now" reports (spot-reports.js), oldest first, and whether the
 // map shows what they predict instead of the usual estimate.
 let spotReports = loadSaved(SPOT_REPORTS_STORAGE_KEY, parseSpotReports);
+// Star ratings: yours and ones friends shared (spot-ratings.js).
+let spotRatings = loadSaved(SPOT_RATINGS_STORAGE_KEY, parseRatings);
+// This device's anonymous id for shared ratings, made the first time you share.
+let sharerId = loadSaved(SHARER_ID_STORAGE_KEY, parseSharerId);
+// How the Spots tab orders study spots: "room" (most free seats) or "rating".
+let spotSort = loadSaved(SPOT_SORT_STORAGE_KEY, (json) => (json === '"rating"' ? "rating" : "room"));
 let showPredicted = false;
 // Custom blocks on the Week calendar, and the one being edited in the form (if any).
 let blocks = loadSaved(BLOCKS_STORAGE_KEY, parseBlocks);
@@ -818,7 +827,7 @@ function setUpTravelMode() {
     showMode();
     renderRoutes();
     renderTrip();
-    if (mode === "bike") showBikePaths(true);
+    renderBikePaths();
   }
   buttons.forEach((button) => button.addEventListener("click", () => chooseMode(button.dataset.mode)));
   dropdown.addEventListener("change", () => chooseMode(parseTravelMode(JSON.stringify(dropdown.value))));
@@ -830,10 +839,13 @@ function setUpTravelMode() {
 // The lines, unpacked from bike-paths.js the first time they're drawn.
 let bikePathLines = null;
 
+// Bike paths show only when you get around by bike, with their legend (and a
+// "zoom in" hint when the map is too far out to draw them).
 function renderBikePaths() {
-  const switchOn = document.getElementById("show-bike-paths").checked;
-  const visible = bikePathsVisible(switchOn, map.getZoom());
-  document.getElementById("bike-paths-hint").hidden = !switchOn || visible;
+  const byBike = travelMode === "bike";
+  const visible = bikePathsVisible(byBike, map.getZoom());
+  document.querySelectorAll(".bike-legend").forEach((item) => (item.hidden = !byBike));
+  document.getElementById("bike-paths-hint").hidden = !byBike || visible;
   bikePathLayer.clearLayers();
   if (!visible) return;
   bikePathLines ??= BIKE_PATHS.map(([kind, packed]) => ({ kind, points: unpackBikePoints(packed) }));
@@ -842,16 +854,11 @@ function renderBikePaths() {
   }
 }
 
-function showBikePaths(on) {
-  document.getElementById("show-bike-paths").checked = on;
-  renderBikePaths();
-}
 
 // The switch starts on when you get around by bike; choosing Bike turns it on.
 function setUpBikePaths() {
-  document.getElementById("show-bike-paths").addEventListener("change", renderBikePaths);
   map.on("zoomend", renderBikePaths);
-  showBikePaths(travelMode === "bike");
+  renderBikePaths();
 }
 
 // ---- Travel buffers (see buffers.js) ----
@@ -1862,6 +1869,7 @@ function spotInfoRows(spot, status) {
     [`${DAY_LONG[selectedDay]} hours`, hoursText(hours)],
     ["Kind", spotFeatures(spot)],
     ...describeSpotDetails(editedDetails[spot.id] ?? {}, { seats: spot.defaultSeats, hasOutlets: spot.defaultOutlets }),
+    ["Rating", describeRating(ratingSummary(spotRatings, spot.id), yourRating(spotRatings, spot.id))],
     ["About", spot.note],
   );
   return rows;
@@ -1869,7 +1877,12 @@ function spotInfoRows(spot, status) {
 
 // The same for a spot you added, which only knows what you told it.
 function addedSpotInfoRows(spot, view) {
-  const rows = [["How full", addedSpotFullness(view)], ["Food", spot.food ? "A place to get food" : "Not marked"]];
+  const kinds = [spot.study ? "Study spot" : null, spot.food ? "A place to get food" : null].filter(Boolean);
+  const rows = [
+    ["How full", addedSpotFullness(view)],
+    ["Kind", kinds.join(" · ")],
+    ["Rating", describeRating(ratingSummary(spotRatings, spot.id), yourRating(spotRatings, spot.id))],
+  ];
   if (view.reportCount !== null) rows.push(["Prediction", describePrediction(view.reportCount, selectedDay)]);
   rows.push(["Hours", hoursText(editedHours[spot.id])], ...describeSpotDetails(editedDetails[spot.id] ?? {}));
   return rows;
@@ -1910,6 +1923,7 @@ function spotPopup(spot, status) {
     predictionNote(status) +
     `<small>${spotFeatures(spot)} · ${hoursText(hours)}${hoursNote}</small>` +
     `<p class="spot-note">${escapeHtml(spot.note)}</p>` +
+    ratingHtml(spot.id) +
     popupEditors(spot.id, {
       hours,
       canResetHours: Boolean(editedHours[spot.id]),
@@ -1968,6 +1982,7 @@ function addedSpotPopup(spot, view, openFullness = false) {
     `<span style="color:${level.color};font-weight:600">${addedSpotFullness(view)}</span> (added by you)<br>` +
     predictionNote(view) +
     `<small>${hoursText(hours)}</small>` +
+    ratingHtml(spot.id) +
     // An added spot always has its own percent, so there is nothing to reset it to.
     popupEditors(spot.id, {
       hours,
@@ -2009,6 +2024,73 @@ function updateSpotFullness(spotId, percent, message) {
 }
 
 // Saves or clears (null) a spot's details, then redraws and reopens its popup.
+// ---- Star ratings (see spot-ratings.js) ----
+
+// What Share my spots and its QR code send: your spot data and only your own
+// ratings, with this device's anonymous id (made the first time you share).
+function mySpotShare() {
+  if (!sharerId) {
+    sharerId = newSharerId();
+    saveToStorage(SHARER_ID_STORAGE_KEY, sharerId);
+  }
+  const yourRatings = spotRatings.filter((rating) => rating.from === "you");
+  return { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails, spotRatings: yourRatings, sharerId };
+}
+
+// The rating part of a spot's popup: the summary, five stars to set yours (tap
+// your current rating again to clear it), and Remove last received rating.
+function ratingHtml(spotId) {
+  const mine = yourRating(spotRatings, spotId);
+  const last = lastReceivedRating(spotRatings, spotId);
+  const stars = [1, 2, 3, 4, 5]
+    .map(
+      (count) =>
+        `<button type="button" class="star${mine && count <= mine ? " on" : ""}" data-rate="${count}" ` +
+        `aria-label="Rate ${count} star${count === 1 ? "" : "s"}" aria-pressed="${mine === count}">★</button>`,
+    )
+    .join("");
+  const remove = last
+    ? `<button type="button" class="secondary" data-remove-received>Remove last received rating (${starsText(last.stars)})</button>`
+    : "";
+  return (
+    `<div class="spot-rating" data-spot-id="${escapeHtml(spotId)}">` +
+    `<small>${escapeHtml(describeRating(ratingSummary(spotRatings, spotId), mine))}</small>` +
+    `<div class="star-row" role="group" aria-label="Your rating">${stars}</div>${remove}</div>`
+  );
+}
+
+function saveRatings(spotId, message) {
+  saveToStorage(SPOT_RATINGS_STORAGE_KEY, spotRatings);
+  afterSpotEdit(spotId, message);
+}
+
+function setUpRatings() {
+  document.addEventListener("click", (event) => {
+    const box = event.target.closest(".spot-rating");
+    if (!box) return;
+    const spotId = box.dataset.spotId;
+    const star = event.target.closest("[data-rate]");
+    if (star) {
+      const stars = Number(star.dataset.rate);
+      const clearing = yourRating(spotRatings, spotId) === stars;
+      spotRatings = rateSpot(spotRatings, spotId, clearing ? null : stars);
+      saveRatings(spotId, clearing ? "Your rating was cleared." : `You rated it ${starsText(stars)}.`);
+    } else if (event.target.closest("[data-remove-received]")) {
+      const last = lastReceivedRating(spotRatings, spotId);
+      if (!last) return;
+      spotRatings = withoutRating(spotRatings, last);
+      saveRatings(spotId, "Removed the last rating you received for this spot.");
+    }
+  });
+  const sort = document.getElementById("spot-sort");
+  sort.value = spotSort;
+  sort.addEventListener("change", () => {
+    spotSort = sort.value === "rating" ? "rating" : "room";
+    saveToStorage(SPOT_SORT_STORAGE_KEY, spotSort);
+    renderSpots();
+  });
+}
+
 function updateSpotDetails(spotId, details, message) {
   editedDetails = details && Object.keys(details).length > 0 ? { ...editedDetails, [spotId]: details } : withoutKey(editedDetails, spotId);
   saveToStorage(SPOT_DETAILS_STORAGE_KEY, editedDetails);
@@ -2187,7 +2269,11 @@ function renderSpots() {
 
   const shown = statuses
     .filter(({ spot, status }) => spotMatchesFilters(spot, status))
-    .sort((a, b) => b.status.freeSeats - a.status.freeSeats);
+    .sort((a, b) =>
+      spotSort === "rating"
+        ? compareByRating(ratingSummary(spotRatings, a.spot.id), ratingSummary(spotRatings, b.spot.id)) || b.status.freeSeats - a.status.freeSeats
+        : b.status.freeSeats - a.status.freeSeats,
+    );
   const openCount = statuses.filter(({ status }) => status.level === "open").length;
   document.getElementById("spot-summary").textContent =
     `${DAY_LONG[selectedDay]} at ${formatSpotHour(hour)}: ${openCount} of ${STUDY_SPOTS.length} spots have plenty of room. ` +
@@ -2237,7 +2323,7 @@ function renderAddedSpots() {
   const list = document.getElementById("added-spot-list");
   list.innerHTML = "";
   if (addedSpots.length === 0) {
-    list.innerHTML = '<li class="empty">None yet. Use "+ Add a study spot" on the map.</li>';
+    list.innerHTML = '<li class="empty">None yet. Use "+ Add a spot" on the map.</li>';
     return;
   }
   for (const spot of addedSpots) {
@@ -2274,7 +2360,7 @@ function renderAddedSpots() {
 }
 
 // The add-spot form floats in the map's top-right corner. It has three states:
-// closed (just the "+ Add a study spot" button), open (the form), and placing
+// closed (just the "+ Add a spot" button), open (the form), and placing
 // (a one-line banner, so the rest of the map is free to click).
 function setUpAddSpotForm() {
   const control = document.getElementById("add-spot-control");
@@ -2328,7 +2414,13 @@ function setUpAddSpotForm() {
       showMessage(problem, true);
       return;
     }
-    pendingSpot = { name, percentFull: DEFAULT_ADDED_PERCENT, food: document.getElementById("new-spot-food").checked };
+    const study = document.getElementById("new-spot-study").checked;
+    const food = document.getElementById("new-spot-food").checked;
+    if (!study && !food) {
+      showMessage("Pick Study spot, A place to get food, or both.", true);
+      return;
+    }
+    pendingSpot = { name, percentFull: DEFAULT_ADDED_PERCENT, study, food };
     document.getElementById("placing-text").textContent = `Click the map where ${name} is.`;
     showState("placing");
     revealMap();
@@ -2414,6 +2506,25 @@ function setUpSpotControls() {
   const diningItem = document.createElement("li");
   diningItem.innerHTML = `<span class="dining-legend">${DINING_ICON_SVG}</span>Dining hall`;
   legend.appendChild(diningItem);
+  // Bike mode only: what the bike path lines mean (see renderBikePaths).
+  const bikeItems = [
+    ["bike-line", "Bike path"],
+    ["bike-line dashed", "Bike lane"],
+    ["bike-line dots", "Walk your bike"],
+  ];
+  for (const [kind, label] of bikeItems) {
+    const item = document.createElement("li");
+    item.className = "bike-legend";
+    item.hidden = true;
+    item.innerHTML = `<span class="${kind}" aria-hidden="true"></span>${label}`;
+    legend.appendChild(item);
+  }
+  const hint = document.createElement("li");
+  hint.id = "bike-paths-hint";
+  hint.className = "bike-paths-hint";
+  hint.hidden = true;
+  hint.textContent = "Zoom in to see bike paths";
+  legend.appendChild(hint);
   document.getElementById("spot-time").addEventListener("input", (event) => {
     if (event.target.value) renderSpots();
   });
@@ -2446,6 +2557,7 @@ const VIEWS = {
   map: { tab: "map-tab", parts: ["spot-bar", "map"] },
   list: { tab: "list-tab", parts: ["spot-bar", "map"] },
   week: { tab: "week-tab", parts: ["block-form-details", "week"] },
+  spots: { tab: "spots-tab", parts: ["spots-view"] },
   record: { tab: "record-tab", parts: ["record-view"] },
 };
 
@@ -2656,7 +2768,7 @@ async function sendLink({ hash, title, what, showMessage }) {
 
 // Makes a link with your added spots and edits.
 async function shareMySpots() {
-  const mine = { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails };
+  const mine = mySpotShare();
   if (!hasSomethingToShare(mine)) {
     showShareMessage("Nothing to share yet: add a spot, edit a spot's hours or how full it is, or report how full it is.", true);
     return;
@@ -2706,7 +2818,7 @@ function hideQrCode() {
   document.getElementById("qr-code").innerHTML = "";
 }
 
-function showSpotsQr(share = { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails }) {
+function showSpotsQr(share = mySpotShare()) {
   if (!hasSomethingToShare(share)) {
     showShareMessage("Nothing to share yet: add a spot, edit a spot's hours or how full it is, or report how full it is.", true);
     return;
@@ -2777,9 +2889,10 @@ function offerSharedSpots() {
   const newSpotCount = newSharedSpots(addedSpots, shared.addedSpots, metersBetween).length;
   const text = `Someone shared ${describeShare(shared, newSpotCount)} with you. Import adds the spots that aren't on your map yet and their reports; shared hours and "how full" replace yours for those spots.`;
   showLinkBanner(text, "Import", () => {
-    const mine = { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails };
+    const mine = { addedSpots, editedHours, editedFullness, spotReports, spotDetails: editedDetails, spotRatings, sharerId };
     const { merged, summary } = mergeShared(mine, shared, metersBetween);
-    ({ addedSpots, editedHours, editedFullness, spotReports } = merged);
+    ({ addedSpots, editedHours, editedFullness, spotReports, spotRatings } = merged);
+    saveToStorage(SPOT_RATINGS_STORAGE_KEY, spotRatings);
     editedDetails = merged.spotDetails;
     saveToStorage(SPOT_DETAILS_STORAGE_KEY, editedDetails);
     applySpotDetails(editedDetails);
@@ -2797,8 +2910,9 @@ function offerSharedSpots() {
     }
     if (summary.edited) parts.push(`took the edits for ${summary.edited} spot${summary.edited === 1 ? "" : "s"}`);
     if (summary.reports) parts.push(`added ${summary.reports} report${summary.reports === 1 ? "" : "s"}`);
+    if (summary.ratings) parts.push(`added ${summary.ratings} rating${summary.ratings === 1 ? "" : "s"}`);
     showShareMessage(
-      summary.added === 0 && summary.edited === 0 && summary.reports === 0
+      summary.added === 0 && summary.edited === 0 && summary.reports === 0 && summary.ratings === 0
         ? "Nothing new to import: every shared spot is already on your map."
         : `Imported: ${parts.join(", ")}.`,
     );
@@ -2869,6 +2983,7 @@ setUpRecordView();
 setUpSavedRoutes();
 setUpDeleteAllData();
 setUpQrCodes();
+setUpRatings();
 // Turning a phone sideways (or resizing a window) can switch between the phone
 // and wide layouts, which changes how many days the Week view shows. The List
 // tab doesn't exist on wide screens (the panel is always beside the map), so
