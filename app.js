@@ -575,7 +575,8 @@ function createTripTimer({ predictedMinutes, routeMeters, from, to, mode = "walk
     box.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-slot]");
       if (!button) return;
-      const route = { path: simplifyPath(path, SAVED_ROUTE_SIMPLIFY_METERS, metersBetween), seconds: Math.round(seconds), meters: Math.round(meters), date };
+      // A new route starts with the current default extra time, so times don't jump.
+      const route = { path: simplifyPath(path, SAVED_ROUTE_SIMPLIFY_METERS, metersBetween), seconds: Math.round(seconds), meters: Math.round(meters), date, extraMinutes };
       const hadBest = Boolean(savedRoutes[key]?.best);
       savedRoutes = button.dataset.slot === "best" ? saveAsBest(savedRoutes, key, route) : saveAsBackup(savedRoutes, key, route);
       saveToStorage(SAVED_ROUTES_STORAGE_KEY, savedRoutes);
@@ -748,7 +749,7 @@ function legTimingHtml(from, to, minutes) {
 }
 
 function walkLegItem(from, to, leg, walkMinutes) {
-  const { extra, note } = legBuffer();
+  const { extra, note } = legBuffer(from, to, "walk");
   const item = document.createElement("li");
   item.style.borderLeftColor = colorFor(to);
   item.innerHTML =
@@ -766,7 +767,7 @@ function walkLegItem(from, to, leg, walkMinutes) {
 function bikeLegItem(from, to, bikeLeg, walkMinutes) {
   const speed = bikingSpeed(rides);
   const minutes = bikeTripMinutes(bikeLeg.seconds, bikeLeg.meters, speed);
-  const { extra, note } = legBuffer();
+  const { extra, note } = legBuffer(from, to, "bike");
   const best = drawSavedRoutes(from, to, "bike");
   L.polyline(best?.path ?? bikeLeg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
     .bindTooltip(`${minutes + extra} min by bike${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
@@ -801,7 +802,7 @@ function wheelchairLegItem(from, to, leg) {
     return item;
   }
   const minutes = wheelchairMinutes(leg.seconds, leg.meters, wheelchairSpeed(wheelchairTrips));
-  const { extra, note } = legBuffer();
+  const { extra, note } = legBuffer(from, to, "wheelchair");
   const best = drawSavedRoutes(from, to, "wheelchair");
   L.polyline(best?.path ?? leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
     .bindTooltip(`${minutes + extra} min ♿${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
@@ -867,8 +868,11 @@ function setUpBikePaths() {
 // ---- Travel buffers (see buffers.js) ----
 
 // The extra minutes for a leg, and the note shown with it.
-function legBuffer() {
-  return { extra: extraMinutes, note: extraMinutesNote(extraMinutes) };
+// A leg's extra minutes and note: its Best saved route's own delay, or the
+// default slider for trips without a saved route.
+function legBuffer(from, to, mode) {
+  const extra = tripExtraMinutes(savedRoutes[legRouteKey(from, to, mode)], extraMinutes);
+  return { extra, note: extraMinutesNote(extra) };
 }
 
 // Saves the reason for a stop into its trip, then updates your usual delays.
@@ -969,13 +973,18 @@ function appendSavedRoutesControls(item, from, to, mode) {
       actions.push(`<button type="button" class="chip" data-act="show" data-slot="${slot}" aria-pressed="${shownSavedSlots.has(`${key}|${slot}`)}">Show on map</button>`);
       actions.push(`<button type="button" class="chip" data-act="${slot === "backup" ? "promote" : "previous"}">${slot === "backup" ? "Make best" : "Use previous best"}</button>`);
     }
+    actions.push(
+      `<span class="route-extra">Extra ${cleanExtraMinutes(route.extraMinutes)} min</span>` +
+        `<button type="button" class="chip" data-act="extra-down" data-slot="${slot}" aria-label="Less extra time">−</button>` +
+        `<button type="button" class="chip" data-act="extra-up" data-slot="${slot}" aria-label="More extra time">+</button>`,
+    );
     actions.push(`<button type="button" class="chip" data-act="delete" data-slot="${slot}">Delete</button>`);
     html += `<div class="saved-route-row spot-filters"><span>${SAVED_SLOT_LABELS[slot]} · ${formatElapsed(route.seconds)} · ${Math.round(route.meters)} m · ${when}</span>${actions.join("")}</div>`;
   }
   for (const { route, index } of received) {
     const when = new Date(route.date).toLocaleDateString([], { month: "short", day: "numeric" });
     html +=
-      `<div class="saved-route-row spot-filters"><span>Shared route · ${formatElapsed(route.seconds)} · ${Math.round(route.meters)} m · ${when}</span>` +
+      `<div class="saved-route-row spot-filters"><span>Shared route · ${formatElapsed(route.seconds)} · ${Math.round(route.meters)} m · ${when} · extra ${cleanExtraMinutes(route.extraMinutes)} min</span>` +
       `<button type="button" class="chip" data-act="show" data-slot="shared-${index}" aria-pressed="${shownSavedSlots.has(`${key}|shared-${index}`)}">Show on map</button>` +
       `<button type="button" class="chip" data-act="delete-shared" data-index="${index}">Delete</button></div>`;
   }
@@ -1016,6 +1025,8 @@ function appendSavedRoutesControls(item, from, to, mode) {
       if (act === "promote") savedRoutes = promoteBackup(savedRoutes, key);
       if (act === "previous") savedRoutes = usePreviousBest(savedRoutes, key);
       if (act === "delete") savedRoutes = deleteSavedSlot(savedRoutes, key, slot);
+      if (act === "extra-up") savedRoutes = changeRouteExtra(savedRoutes, key, slot, 1);
+      if (act === "extra-down") savedRoutes = changeRouteExtra(savedRoutes, key, slot, -1);
       saveToStorage(SAVED_ROUTES_STORAGE_KEY, savedRoutes);
     }
     renderRoutes();
@@ -1568,7 +1579,7 @@ async function renderRoutes() {
     }
     const best = drawSavedRoutes(from, to, "walk");
     L.polyline(best?.path ?? leg.path, { color: colorFor(to), weight: 5, opacity: 0.85 })
-      .bindTooltip(`${walkMinutes + legBuffer().extra} min walk${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
+      .bindTooltip(`${walkMinutes + legBuffer(from, to, "walk").extra} min walk${best ? " (your route)" : ""}`, { permanent: true, direction: "center" })
       .addTo(routeLayer);
     legList.appendChild(walkLegItem(from, to, leg, walkMinutes));
   });

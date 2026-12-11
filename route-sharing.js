@@ -32,7 +32,8 @@ function packPath(path) {
   return packed;
 }
 
-const packRoute = ({ seconds, meters, date, path }) => [seconds, meters, date, packPath(path)];
+// A route carries its own extra time to the friend (5th item; older links lack it).
+const packRoute = ({ seconds, meters, date, path, extraMinutes }) => [seconds, meters, date, packPath(path), cleanExtraMinutes(extraMinutes)];
 
 // The "#routes=…" part of a link: up to MAX_ROUTES_PER_SHARE routes for one trip.
 function encodeRoutesShare(key, routes) {
@@ -56,7 +57,7 @@ function encodeRoutesForTrips(trips) {
 function unpackRoutes(packedRoutes) {
   return (Array.isArray(packedRoutes) ? packedRoutes : [])
     .filter((route) => Array.isArray(route) && Array.isArray(route[3]) && route[3].length <= MAX_ROUTE_POINTS * 2)
-    .map(([seconds, meters, date, packed]) => ({ seconds, meters, date, path: unpackBikePoints(packed) }))
+    .map(([seconds, meters, date, packed, extraMinutes]) => ({ seconds, meters, date, path: unpackBikePoints(packed), extraMinutes: cleanExtraMinutes(extraMinutes) }))
     .filter((route) => isValidSavedRoute(route) && Number.isFinite(route.date));
 }
 

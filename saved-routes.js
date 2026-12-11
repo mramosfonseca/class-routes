@@ -40,11 +40,31 @@ function parseSavedRoutes(json) {
     if (!/^(walk|bike|wheelchair):/.test(key) || !slots || typeof slots !== "object") continue;
     const kept = {};
     for (const slot of SAVED_ROUTE_SLOTS) {
-      if (isValidSavedRoute(slots[slot])) kept[slot] = slots[slot];
+      if (isValidSavedRoute(slots[slot])) kept[slot] = { ...slots[slot], extraMinutes: cleanExtraMinutes(slots[slot].extraMinutes) };
     }
     if (Object.keys(kept).length > 0) result[key] = kept;
   }
   return result;
+}
+
+// Each saved route's own extra time (0–15 whole minutes) for that stretch;
+// anything else counts as 0.
+function cleanExtraMinutes(minutes) {
+  return Number.isInteger(minutes) && minutes >= 0 && minutes <= MAX_EXTRA_MINUTES ? minutes : 0;
+}
+
+// The extra minutes for a trip: its Best route's own delay, or `fallback`
+// (the default slider) when the trip has no saved Best route.
+function tripExtraMinutes(slots, fallback) {
+  return slots?.best ? cleanExtraMinutes(slots.best.extraMinutes) : fallback;
+}
+
+// Changes one saved route's extra time by `change` minutes (kept in 0–15).
+function changeRouteExtra(routes, key, slot, change) {
+  const route = routes[key]?.[slot];
+  if (!route) return routes;
+  const extraMinutes = Math.min(MAX_EXTRA_MINUTES, Math.max(0, cleanExtraMinutes(route.extraMinutes) + change));
+  return withTripSlots(routes, key, { ...routes[key], [slot]: { ...route, extraMinutes } });
 }
 
 // Returns a copy of `routes` with one trip's slots replaced (an empty trip is removed).

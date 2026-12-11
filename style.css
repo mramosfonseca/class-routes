@@ -1064,6 +1064,11 @@ button.close-x {
   color: var(--muted);
 }
 
+.route-extra {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .saved-route-row {
   align-items: center;
   margin-top: 4px;

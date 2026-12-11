@@ -13,29 +13,29 @@
     <h1>Class Routes tests</h1>
     <p id="summary">Running…</p>
     <ul id="results"></ul>
-    <script src="walk-timer.js?v=1df7dfe"></script>
-    <script src="gps-track.js?v=1df7dfe"></script>
-    <script src="record.js?v=1df7dfe"></script>
-    <script src="buffers.js?v=1df7dfe"></script>
-    <script src="saved-routes.js?v=1df7dfe"></script>
-    <script src="study-spots.js?v=1df7dfe"></script>
-    <script src="added-spots.js?v=1df7dfe"></script>
-    <script src="buildings.js?v=1df7dfe"></script>
-    <script src="friends.js?v=1df7dfe"></script>
-    <script src="leaderboard.js?v=1df7dfe"></script>
-    <script src="custom-blocks.js?v=1df7dfe"></script>
-    <script src="dining-halls.js?v=1df7dfe"></script>
-    <script src="week-view.js?v=1df7dfe"></script>
-    <script src="spot-reports.js?v=1df7dfe"></script>
-    <script src="spot-details.js?v=1df7dfe"></script>
-    <script src="spot-ratings.js?v=1df7dfe"></script>
-    <script src="share-links.js?v=1df7dfe"></script>
-    <script src="route-sharing.js?v=1df7dfe"></script>
-    <script src="trip-planner.js?v=1df7dfe"></script>
-    <script src="bike-rides.js?v=1df7dfe"></script>
-    <script src="wheelchair.js?v=1df7dfe"></script>
-    <script src="bike-paths.js?v=1df7dfe"></script>
-    <script src="bike-map.js?v=1df7dfe"></script>
+    <script src="walk-timer.js?v=28289a4"></script>
+    <script src="gps-track.js?v=28289a4"></script>
+    <script src="record.js?v=28289a4"></script>
+    <script src="buffers.js?v=28289a4"></script>
+    <script src="saved-routes.js?v=28289a4"></script>
+    <script src="study-spots.js?v=28289a4"></script>
+    <script src="added-spots.js?v=28289a4"></script>
+    <script src="buildings.js?v=28289a4"></script>
+    <script src="friends.js?v=28289a4"></script>
+    <script src="leaderboard.js?v=28289a4"></script>
+    <script src="custom-blocks.js?v=28289a4"></script>
+    <script src="dining-halls.js?v=28289a4"></script>
+    <script src="week-view.js?v=28289a4"></script>
+    <script src="spot-reports.js?v=28289a4"></script>
+    <script src="spot-details.js?v=28289a4"></script>
+    <script src="spot-ratings.js?v=28289a4"></script>
+    <script src="share-links.js?v=28289a4"></script>
+    <script src="route-sharing.js?v=28289a4"></script>
+    <script src="trip-planner.js?v=28289a4"></script>
+    <script src="bike-rides.js?v=28289a4"></script>
+    <script src="wheelchair.js?v=28289a4"></script>
+    <script src="bike-paths.js?v=28289a4"></script>
+    <script src="bike-map.js?v=28289a4"></script>
     <script>
       const tests = [];
       function test(name, body) {
@@ -907,6 +907,21 @@
         const reply = decodeRoutesShare(encodeRoutesForTrips(many));
         assertEqual(reply.reduce((sum, trip) => sum + trip.routes.length, 0), 3);
         assertEqual(decodeTripList("#trips=broken"), null);
+      });
+
+      test("each saved route has its own extra time, used for its trip, and it travels when shared", () => {
+        const route = { path: [[40.1, -88.2], [40.11, -88.21]], seconds: 300, meters: 400, date: 1 };
+        let routes = parseSavedRoutes(JSON.stringify({ "walk:a>b": { best: route } }));
+        assertEqual(routes["walk:a>b"].best.extraMinutes, 0); // saved before this existed
+        assertEqual(tripExtraMinutes(routes["walk:a>b"], 5), 0); // the route's own value, not the default
+        assertEqual(tripExtraMinutes(undefined, 5), 5); // no saved route: the default slider
+        routes = changeRouteExtra(routes, "walk:a>b", "best", 3);
+        routes = changeRouteExtra(routes, "walk:a>b", "best", 20); // stops at 15
+        assertEqual(routes["walk:a>b"].best.extraMinutes, 15);
+        routes = saveAsBest(routes, "walk:a>b", { ...route, date: 2, extraMinutes: 2 });
+        assertEqual(`${routes["walk:a>b"].best.extraMinutes} ${routes["walk:a>b"].previous.extraMinutes}`, "2 15"); // delays move with routes
+        const shared = decodeRoutesShare(encodeRoutesShare("walk:siebel>altgeld", [routes["walk:a>b"].previous]))[0];
+        assertEqual(shared.routes[0].extraMinutes, 15);
       });
 
       test("bike path points unpack from first point plus changes", () => {
